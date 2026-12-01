@@ -18,6 +18,8 @@ LocalDock, iPhone'u Windows bilgisayar için özelleştirilebilir bir kontrol y�
 - **Tuş dock'u.** Kurulu her uygulamayı (Microsoft Store dahil), klasörleri ve bağlantıları aç, hazır eylemleri çalıştır. Çok sayfa, sürükleyerek sıralama, sayfa başına 4, 6 veya 8 tuş.
 - **Hızlı kontroller.** Ses, parlaklık, medya kontrolü ve çalan parça bilgisi.
 - **Touchpad ve klavye.** Fare, iki parmakla kaydırma, kıstırarak yakınlaştırma, sürükleme, PC kısayol tuşları ve yazma.
+- **Karıştırıcı ve pencereler.** Uygulama başına ses (tarayıcıyı diğerlerine dokunmadan sustur), açık pencereler listesi (öne getir, küçült, kapat) ve dokunabildiğin canlı pencere görünümü.
+- **League maç bulundu.** Maç bulununca uygulamada bir kart, uygulama arka plandaysa Kabul et ve Reddet düğmeli bir Telegram mesajı. İsteğe bağlı, bkz. [docs/setup-windows.md](docs/setup-windows.md#telegram-league-ready-check).
 - **Pano, dosya, ekran.** Metni PC panosuna gönder, dosya yükle, ekran görüntüsü al, imza gönder.
 - **Cam tasarım.** Sekiz arka plan, şeffaf, buzlu veya füme cam, isteğe bağlı sürükleyici ve performans modu.
 - **Windows tepsi uygulaması.** Adresi ve PIN'i gösterir, bağlı telefonları listeler, güveni iptal eder, Windows ile açılır.
@@ -55,6 +57,10 @@ npm run ios
 ```
 
 Xcode'da **App** hedefinde *Signing & Capabilities* altında kendi **Team** değerini ve benzersiz bir **Bundle Identifier** seç, iPhone'u seç ve Run'a bas. Ayrıntı: [docs/setup-ios.md](docs/setup-ios.md).
+
+### Telegram (isteğe bağlı)
+
+League maç bulundu bildirimi için: [@BotFather](https://t.me/BotFather) ile `/newbot` yapıp token'ı al, `%APPDATA%\LocalDock\telegram.json` dosyasına `{ "token": "<bot token>", "chatId": null }` yaz, sunucuyu yeniden başlat ve bota özel sohbette `/start <PIN>` gönder. Ayrıntı: [docs/setup-windows.md](docs/setup-windows.md#telegram-league-ready-check).
 
 ### 3. Bağlan
 

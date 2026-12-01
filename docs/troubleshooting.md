@@ -23,3 +23,9 @@ Open Menu, then Apps, and tap the rescan button. Store apps are listed from the 
 
 **iPhone shows a local network error**
 Settings, Privacy and Security, Local Network, enable LocalDock.
+
+**No ready check card or Telegram message**
+The server finds League by its process. If League runs as administrator, start the server as administrator too, or install League in the default folder. Telegram needs `telegram.json` (see [setup-windows.md](setup-windows.md#telegram-league-ready-check)) and a `/start <PIN>` from your chat.
+
+**Window view is black or a window cannot be focused**
+Exclusive fullscreen games and some protected video cannot be captured. Windows running as administrator ignore focus and clicks from a normal server.

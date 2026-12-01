@@ -49,13 +49,14 @@ Success:
   "token": "9f2c...64 hex chars",
   "httpKey": "a1b2...32 hex chars",
   "actions": ["OPEN_CMD", "VOLUME_UP"],
-  "caps": { "volume": true, "brightness": false, "media": true, "input": true, "clipboard": true, "capture": true, "upload": true, "apps": true }
+  "caps": { "volume": true, "brightness": false, "media": true, "input": true, "clipboard": true, "capture": true, "upload": true, "apps": true,
+            "lol": true, "audioApps": true, "windows": true, "windowView": true }
 }
 ```
 
 - `token` is present only when the PIN was used. The server stores only a SHA-256 hash of it in its data directory, so pairing survives server restarts. The client saves it per PC.
 - `httpKey` is random per socket connection and must be sent as query parameter `k` on the HTTP routes in section 6. It stops working when that socket disconnects.
-- `caps` tells the client which features to show. A false cap means: hide that control.
+- `caps` tells the client which features to show. A false cap means: hide that control. `lol`: League ready-check (section 3). `audioApps`: per-app volume mixer (section 4). `windows`: open windows list (section 4). `windowView`: live window image and `WINDOW_TAP` (sections 4 and 6).
 
 Failure:
 
@@ -65,6 +66,8 @@ Failure:
 
 `error` values: `BAD_PIN`, `BAD_TOKEN`, `TOO_MANY_ATTEMPTS` (server disconnects right after), `BAD_PAYLOAD`.
 Limits: 5 wrong PINs per socket, plus the server blocks an IP for 60 seconds after 10 wrong PINs within 5 minutes (answers `TOO_MANY_ATTEMPTS`). Unauthenticated sockets are disconnected after 30 seconds. A wrong token does not count against attempts.
+
+The server marks the socket authenticated before it emits `AUTH_RESULT ok`, so events sent right after it (for example `VISIBILITY`) are accepted.
 
 ## 2. Commands with an id
 
@@ -81,7 +84,7 @@ Every client -> server event below that has an `id` (string, client generated, 1
 Extra result fields are allowed where stated (`file`, `thumb`).
 `error` values: `UNAUTHORIZED`, `UNKNOWN_ACTION`, `BAD_PARAMS`, `BUSY`, `TIMEOUT`, `EXEC_FAILED`, `NOT_SUPPORTED`, `NOT_FOUND`, `TOO_LARGE`.
 
-Windows-side work that shells out runs one at a time behind a lock. A second command arriving while another one runs is answered `BUSY`. Reads from memory (`LAYOUT_GET`, `APPS_GET`, `CLIPBOARD_GET`, `STATE_GET`) never wait for the lock.
+Windows-side work that shells out runs one at a time behind a lock. A second command arriving while another one runs is answered `BUSY`. Reads (`LAYOUT_GET`, `APPS_GET`, `CLIPBOARD_GET`, `STATE_GET`, `AUDIO_APPS_GET`, `WINDOWS_GET`) and the `/window` image route never wait for the lock. `AUDIO_APP_SET` and `LOL_READY` never answer `BUSY` either.
 
 ### EXEC_CMD (built-in actions)
 
@@ -129,6 +132,13 @@ Pushed right after `AUTH_RESULT` and then whenever something changed (the server
 ```
 
 - `brightness` is `null` when the display cannot be controlled.
+- `lol` is `null` when the League client is not running (or `caps.lol` is false). Otherwise:
+
+```json
+{ "phase": "ReadyCheck", "readyCheck": { "id": "rc_1733059200000", "secondsLeft": 9, "response": "None" } }
+```
+
+  `phase` is the League client's gameflow phase (`None`, `Lobby`, `Matchmaking`, `ReadyCheck`, `ChampSelect`, `InProgress`, ...). `readyCheck` is `null` unless the phase is `ReadyCheck`; `response` is `None`, `Accepted` or `Declined`. The server pushes `STATE` immediately when `phase`, `readyCheck.id` or `readyCheck.response` changes. `secondsLeft` alone never triggers a push: it is a snapshot at push time and the client counts down locally.
 - `media` is `null` when nothing is playing. `status` is `playing`, `paused` or `stopped`. `thumb` is optional (small JPEG data URL, max about 40 KB) or `null`.
 
 ### STATE_GET (client -> server)
@@ -138,6 +148,28 @@ Pushed right after `AUTH_RESULT` and then whenever something changed (the server
 ```
 
 Server answers with a `STATE` event (and `EXEC_RESULT ok`).
+
+### VISIBILITY (client -> server, no id, no answer)
+
+```json
+{ "visible": true }
+```
+
+Sent right after `AUTH_RESULT ok` and on every app `visibilitychange`. A new authenticated socket counts as visible until told otherwise. The server treats a client as foreground only while `visible: true` and connected. The server uses socket.io `pingInterval` and `pingTimeout` of 5000 ms, so a suspended phone that never sent `visible: false` stops counting within about 10 s.
+
+### LOL_READY (client -> server)
+
+```json
+{ "id": "r1", "checkId": "rc_1733059200000", "accept": true }
+```
+
+Accepts or declines the active ready check. The answer may change (accept, then decline) while the check is active. `NOT_FOUND` when there is no active ready check or `checkId` is stale, `NOT_SUPPORTED` when `caps.lol` is false. Never answers `BUSY`. Auto-accept is not offered.
+
+### Telegram (server only, no socket events)
+
+- Optional file `telegram.json` in the data directory: `{ "token": "<bot token>", "chatId": null }`. No file or no token means Telegram is off. The server never logs the token.
+- Pairing: the user sends `/start <PIN>` to the bot in a private chat. The server checks the current PIN (with the same lockout as the app, per chat) and stores `chatId`. Only that chat is honoured.
+- On a ready check while no client is in the foreground, the bot sends a message with inline buttons, `callback_data` = `acc:<checkId>` / `dec:<checkId>`. The message is edited (buttons removed) when the check is answered on any channel or expires. Texts are Turkish.
 
 ## 4. Dock layout, apps, launching
 
@@ -207,6 +239,71 @@ Sorted by name, de-duplicated. `refresh: true` rescans the Start Menu (Windows) 
 - `folder`: opens the folder in Explorer. `NOT_FOUND` if it does not exist or is not a directory.
 - `url`: opens the http(s) URL in the default browser. Anything else is `BAD_PARAMS`.
 - Actions are not launched with `LAUNCH`; use `EXEC_CMD`.
+
+### AUDIO_APPS_GET / AUDIO_APPS / AUDIO_APP_SET (per-app volume)
+
+Only when `caps.audioApps`, otherwise `NOT_SUPPORTED`.
+
+```json
+{ "id": "au1" }
+```
+
+`AUDIO_APPS_GET` -> server answers `AUDIO_APPS` and `EXEC_RESULT ok`:
+
+```json
+{ "apps": [ { "pid": 1234, "name": "Google Chrome", "icon": "exe_9a1b2c3d", "volume": 80, "muted": false } ] }
+```
+
+- Apps with an audio session on the default output device, one row per process (sessions of the same pid merged; `muted` is true only when all are muted), sorted by name. A browser that plays audio from two processes can show twice.
+- `icon` is an id for `GET /icons/<icon>.png` (extracted from the exe into the same icon cache) or `null`.
+- Muting mutes the whole process (for a browser: every tab).
+
+`AUDIO_APP_SET`, exactly one of `volume` (integer 0-100) or `muted` (boolean):
+
+```json
+{ "id": "au2", "pid": 1234, "volume": 30 }
+{ "id": "au3", "pid": 1234, "muted": true }
+```
+
+- `NOT_FOUND` if the pid has no audio session now. `BAD_PARAMS` for anything else malformed.
+- Never `BUSY`: the server applies one change per pid at a time and keeps only the latest pending value (a slider drag coalesces). Superseded requests still get `EXEC_RESULT ok`.
+- After a burst of changes the server broadcasts one fresh `AUDIO_APPS` to every authenticated client, the sender included.
+
+### WINDOWS_GET / WINDOWS / WINDOW_ACT (open windows)
+
+Only when `caps.windows`, otherwise `NOT_SUPPORTED`.
+
+```json
+{ "id": "w1" }
+```
+
+`WINDOWS_GET` -> server answers `WINDOWS` and `EXEC_RESULT ok`:
+
+```json
+{ "items": [ { "hwnd": "263442", "title": "YouTube - Google Chrome", "app": "Google Chrome", "icon": "exe_9a1b2c3d", "active": true, "minimized": false } ] }
+```
+
+- The windows Alt+Tab would show, in Z-order (top first). `hwnd` is a decimal string. `icon` works like in `AUDIO_APPS`. Store apps show under their own app, not "Application Frame Host".
+
+`WINDOW_ACT`:
+
+```json
+{ "id": "w2", "hwnd": "263442", "op": "focus" }
+```
+
+- `op`: `focus`, `minimize`, `maximize`, `restore`, `close`. `close` asks the window to close (like clicking X; the app may show a "save changes?" prompt). Nothing is ever killed.
+- `NOT_FOUND` if `hwnd` is not in the server's latest `WINDOWS` list or the window is gone. `BAD_PARAMS` for an unknown op or a non-string hwnd. `EXEC_FAILED` if Windows refuses (for example focusing an admin window).
+- The server does not push `WINDOWS` after an op; the client calls `WINDOWS_GET` again.
+
+### WINDOW_TAP (window view)
+
+```json
+{ "id": "t1", "hwnd": "263442", "x": 0.42, "y": 0.17, "button": "left" }
+```
+
+- Only when `caps.windowView`, otherwise `NOT_SUPPORTED`. `x`, `y` are numbers 0..1 relative to the window image from `GET /window/<hwnd>.jpg`. `button`: `left` or `right`.
+- The server brings the window to the front (restoring it if minimized), moves the real mouse pointer there and clicks. Typing uses the existing `INPUT text/key`.
+- `NOT_FOUND` if `hwnd` is unknown or gone (the server re-reads its window list once before saying so), `EXEC_FAILED` if Windows refuses focus.
 
 ## 5. Touchpad, keyboard, clipboard, capture, signature
 
@@ -284,7 +381,8 @@ Decoded PNG max 2 MB (`TOO_LARGE`). Saved to `Pictures\LocalDock\Signatures\sign
 
 ## 6. HTTP routes (all need `?k=<httpKey>` except `/hello`)
 
-- `GET /icons/<appId>.png?k=...` returns a 64x64 or larger PNG. Unknown id: 404. Bad key: 401.
+- `GET /icons/<id>.png?k=...` (an app id, an `exe_` id from `AUDIO_APPS` or `WINDOWS`, or an action id) returns a 64x64 or larger PNG. Unknown id: 404. Bad key: 401.
+- `GET /window/<hwnd>.jpg?k=...&w=<maxWidth>` (only when `caps.windowView`) returns a JPEG of that window, scaled down to at most `w` pixels wide (160-1920, default 960), `Cache-Control: no-store`. 404 for an unknown or closed hwnd (the server re-reads its window list once before saying so), 409 when the window is minimized. Poll it at 2-4 fps; it never makes a command answer `BUSY`. An `<img>` cannot read 404/409; on an image error call `WINDOWS_GET` to tell closed, minimized and retry apart. Exclusive-fullscreen games and DRM video may come out black.
 - `POST /upload?k=...&name=<url-encoded file name>` with the raw file as request body (`Content-Type: application/octet-stream`). The server sanitises the name (strip paths and reserved characters), saves into the PC folder `Downloads\LocalDock`, numbers duplicates (`name (1).ext`), refuses files above 2 GiB (413) and answers:
 
 ```json
@@ -295,7 +393,7 @@ All routes answer CORS (`Access-Control-Allow-Origin: *`, `Access-Control-Allow-
 
 ## 7. Data directory (server)
 
-`%APPDATA%\LocalDock` on Windows, or the folder in env `LOCALDOCK_DATA` (default `./data` in development). Holds `trusted.json` (token hashes), `layout.json` and `icons/`.
+`%APPDATA%\LocalDock` on Windows, or the folder in env `LOCALDOCK_DATA` (default `./data` in development). Holds `trusted.json` (token hashes), `layout.json`, `icons/` and the optional `telegram.json`.
 
 ## 8. Rules
 

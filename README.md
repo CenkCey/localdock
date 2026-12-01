@@ -23,6 +23,8 @@ LocalDock turns an iPhone into a customizable control surface for a Windows PC. 
 - **Dock of keys.** Launch any installed app (including Microsoft Store apps), open folders and links, run built-in actions. Multiple pages, reorder or remove keys, 4, 6 or 8 keys per page. Built for landscape.
 - **Quick controls.** Volume, brightness, media transport and now-playing info on the dock header.
 - **Touchpad and keyboard.** Mouse, two finger scroll, pinch to zoom, drag, PC shortcut keys and typing from the phone.
+- **Mixer and windows.** Volume per app (mute a browser without touching the rest), a list of open windows with focus, minimize and close, and a live view of one window you can tap.
+- **League ready check.** A card in the app when a match is found, or a Telegram message with Accept and Decline when the app is in the background. Optional, see [docs/setup-windows.md](docs/setup-windows.md#telegram-league-ready-check).
 - **Clipboard, files, capture.** Push text to the PC clipboard, upload files, grab a screenshot or send a handwritten signature.
 - **Glass design.** Eight backgrounds, clear, frosted or smoked glass, optional immersive and performance modes.
 - **Windows tray app.** Shows the address and PIN, lists connected phones, revokes trust, starts with Windows.
@@ -102,6 +104,10 @@ npm run ios
 ```
 
 In Xcode, open the **App** target, set your own **Team** and a unique **Bundle Identifier** under *Signing & Capabilities*, pick your iPhone and press Run. Details: [docs/setup-ios.md](docs/setup-ios.md).
+
+### Optional: Telegram for League
+
+To get a message when a League ready check pops while the app is in the background: create a bot with [@BotFather](https://t.me/BotFather), put `{ "token": "<bot token>", "chatId": null }` in `%APPDATA%\LocalDock\telegram.json`, restart the server and send `/start <PIN>` to the bot in a private chat. Details in [docs/setup-windows.md](docs/setup-windows.md#telegram-league-ready-check).
 
 ### 3. Connect
 
