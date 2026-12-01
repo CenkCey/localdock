@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { splitText } from './touchpad.js';
+import { tap } from './haptics.js';
 
 export function useSwipe({ onUp, onDown, threshold = 36 }) {
   const start = useRef(null);
@@ -105,4 +107,79 @@ export function useTask() {
   const clear = useCallback(() => setState({ busy: false, result: null }), []);
 
   return { ...state, run, clear };
+}
+
+const SENTINEL = '\u200b';
+
+function resetInput(el) {
+  el.value = SENTINEL;
+  try {
+    el.setSelectionRange(1, 1);
+  } catch {
+    return;
+  }
+}
+
+// Hidden-input keyboard: iOS keyboard text goes to the PC as INPUT text/key. Spread inputProps on an <input ref={ref}>.
+export function useKeyboardInput(send) {
+  const ref = useRef(null);
+  const sendRef = useRef(send);
+  const [active, setActive] = useState(false);
+  sendRef.current = send;
+
+  const toggle = useCallback(() => {
+    tap();
+    const el = ref.current;
+    if (!el) return;
+    if (document.activeElement === el) el.blur();
+    else el.focus();
+  }, []);
+
+  const inputProps = {
+    className: 'hidden-input',
+    type: 'text',
+    defaultValue: SENTINEL,
+    autoCapitalize: 'off',
+    autoCorrect: 'off',
+    autoComplete: 'off',
+    spellCheck: 'false',
+    enterKeyHint: 'enter',
+    'aria-label': 'Keyboard input for the PC',
+    onInput(event) {
+      const el = event.currentTarget;
+      const native = event.nativeEvent;
+      if (native.isComposing) return;
+      const type = native.inputType || '';
+      if (type.startsWith('delete') || el.value === '') {
+        sendRef.current({ type: 'key', key: 'backspace' });
+      } else if (type === 'insertLineBreak' || type === 'insertParagraph') {
+        sendRef.current({ type: 'key', key: 'enter' });
+      } else {
+        const text = el.value.split(SENTINEL).join('');
+        splitText(text).forEach((part) => sendRef.current({ type: 'text', text: part }));
+      }
+      resetInput(el);
+    },
+    onCompositionEnd(event) {
+      const el = event.currentTarget;
+      const text = el.value.split(SENTINEL).join('');
+      if (text) splitText(text).forEach((part) => sendRef.current({ type: 'text', text: part }));
+      resetInput(el);
+    },
+    onKeyDown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sendRef.current({ type: 'key', key: 'enter' });
+      }
+    },
+    onFocus(event) {
+      setActive(true);
+      resetInput(event.currentTarget);
+    },
+    onBlur() {
+      setActive(false);
+    }
+  };
+
+  return { ref, active, toggle, inputProps };
 }

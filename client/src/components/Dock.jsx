@@ -12,6 +12,10 @@ import ClipboardSheet from './ClipboardSheet.jsx';
 import CaptureSheet from './CaptureSheet.jsx';
 import FilesSheet from './FilesSheet.jsx';
 import PowerSheet from './PowerSheet.jsx';
+import LolCard from './LolCard.jsx';
+import MixerSheet from './MixerSheet.jsx';
+import WindowsSheet from './WindowsSheet.jsx';
+import WindowView from './WindowView.jsx';
 import { useDockContext } from '../DockContext.js';
 import { useSwipe } from '../hooks.js';
 import { displayPages, addTile, toLayout } from '../layout.js';
@@ -20,11 +24,12 @@ import { tick } from '../haptics.js';
 
 export default function Dock() {
   const dock = useDockContext();
-  const { live, settings, updateSettings } = dock;
+  const { state, live, settings, updateSettings } = dock;
   const density = settings.density;
   const [page, setPage] = useState(0);
   const [drawer, setDrawer] = useState(false);
   const [panel, setPanel] = useState(null);
+  const [viewing, setViewing] = useState(null);
   const [clipOver, setClipOver] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -133,6 +138,9 @@ export default function Dock() {
       {panel === 'files' && <FilesSheet onClose={closePanel} />}
       {panel === 'capture' && <CaptureSheet onClose={closePanel} />}
       {panel === 'power' && <PowerSheet onClose={closePanel} />}
+      {panel === 'mixer' && <MixerSheet onClose={closePanel} />}
+      {panel === 'windows' && <WindowsSheet onClose={closePanel} onView={setViewing} />}
+      {viewing && <WindowView win={viewing} onClose={() => setViewing(null)} />}
       {panel === 'touch' && <TouchSign onClose={closePanel} onClipboard={() => setClipOver(true)} />}
       {(panel === 'clipboard' || clipOver) && (
         <ClipboardSheet
@@ -142,6 +150,7 @@ export default function Dock() {
           }}
         />
       )}
+      {state.caps && state.caps.lol && <LolCard />}
     </main>
   );
 }

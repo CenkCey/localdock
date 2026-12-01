@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, Sun, SkipBack, SkipForward, Play, Pause, FolderUp, MousePointer2, Camera, Power } from 'lucide-react';
+import { Volume2, VolumeX, Sun, SkipBack, SkipForward, Play, Pause, FolderUp, MousePointer2, Camera, Power, SlidersVertical, AppWindow } from 'lucide-react';
 import Sheet from './Sheet.jsx';
 import MediaCover from './MediaCover.jsx';
 import Slider from './Slider.jsx';
@@ -27,6 +27,8 @@ export default function QuickDrawer({ onClose, onOpenPanel }) {
     caps.upload && { id: 'files', label: 'Files & Media', icon: FolderUp },
     { id: 'touch', label: 'Touchpad & sign', icon: MousePointer2 },
     caps.capture && { id: 'capture', label: 'Capture', icon: Camera },
+    caps.audioApps && { id: 'mixer', label: 'Volume mixer', icon: SlidersVertical },
+    caps.windows && { id: 'windows', label: 'Windows', icon: AppWindow },
     hasPower && { id: 'power', label: 'Power', icon: Power, red: true }
   ].filter(Boolean);
 

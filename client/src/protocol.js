@@ -36,6 +36,10 @@ export function iconUrl(base, key, appId) {
   return `${base}/icons/${encodeURIComponent(appId)}.png?k=${encodeURIComponent(key)}`;
 }
 
+export function windowUrl(base, key, hwnd, width, t) {
+  return `${base}/window/${encodeURIComponent(hwnd)}.jpg?k=${encodeURIComponent(key)}&w=${width}&t=${t}`;
+}
+
 export function uploadUrl(base, key, name) {
   return `${base}/upload?k=${encodeURIComponent(key)}&name=${encodeURIComponent(name)}`;
 }

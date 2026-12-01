@@ -15,3 +15,11 @@ export function tick() {
 export function reject() {
   safe(Haptics.notification({ type: NotificationType.Error }));
 }
+
+export function alert() {
+  safe(Haptics.notification({ type: NotificationType.Warning }));
+}
+
+export function success() {
+  safe(Haptics.notification({ type: NotificationType.Success }));
+}

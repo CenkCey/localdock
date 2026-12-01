@@ -23,7 +23,7 @@ const INITIAL = {
 export function useDock() {
   const [state, setState] = useState(INITIAL);
   const [pcs, setPcs] = useState(loadPcs);
-  const [live, setLive] = useState({ state: null, layout: null, clipboard: [], apps: null });
+  const [live, setLive] = useState({ state: null, layout: null, clipboard: [], apps: null, audioApps: null, windows: null });
   const [busy, setBusy] = useState(null);
   const [message, setMessage] = useState(null);
   const clientRef = useRef(null);
@@ -51,7 +51,7 @@ export function useDock() {
           });
         }
         if (next.status !== 'ready') {
-          setLive({ state: null, layout: null, clipboard: [], apps: null });
+          setLive({ state: null, layout: null, clipboard: [], apps: null, audioApps: null, windows: null });
         }
       }
     });
@@ -66,7 +66,9 @@ export function useDock() {
       client.on('STATE', take('state', (p) => p)),
       client.on('LAYOUT', take('layout', (p) => normalizeLayout(p && p.layout))),
       client.on('CLIPBOARD', take('clipboard', (p) => (p && p.items) || [])),
-      client.on('APPS', take('apps', (p) => (p && p.apps) || []))
+      client.on('APPS', take('apps', (p) => (p && p.apps) || [])),
+      client.on('AUDIO_APPS', take('audioApps', (p) => (p && p.apps) || [])),
+      client.on('WINDOWS', take('windows', (p) => (p && p.items) || []))
     ];
     const seeded = {};
     if (client.last('STATE')) seeded.state = client.last('STATE');
@@ -98,6 +100,7 @@ export function useDock() {
 
   useEffect(() => {
     function onVisible() {
+      client.setVisible(document.visibilityState === 'visible');
       if (document.visibilityState !== 'visible') return;
       const s = client.getStatus();
       if (s === 'error' && addressRef.current && lastErrorRef.current === 'DISCONNECTED') {

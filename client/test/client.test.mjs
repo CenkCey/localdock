@@ -75,6 +75,85 @@ assert.strictEqual(a.client.sendInput({ type: 'move', dx: 1, dy: 1 }), true);
 const icon = await fetch(`http://${address}/icons/${server.getLayout().pages[0].tiles[1].ref}.png?k=${a.client.httpKey()}`);
 assert.strictEqual(icon.status, 200);
 assert.strictEqual((await fetch(`http://${address}/icons/x.png?k=wrong`)).status, 401);
+const visLog = async () =>
+  (await (await fetch(`http://${address}/__log`)).json()).events.filter((e) => e.event === 'VISIBILITY').map((e) => e.payload.visible);
+assert.strictEqual(ready.caps.lol, true);
+assert.deepStrictEqual(await visLog(), [true]);
+a.client.setVisible(false);
+a.client.setVisible(true);
+await a.client.request('STATE_GET');
+assert.deepStrictEqual(await visLog(), [true, false, true]);
+
+const nothing = await a.client.request('LOL_READY', { checkId: 'rc_0', accept: true });
+assert.strictEqual(nothing.error, 'NOT_FOUND');
+const found = new Promise((resolve) => a.client.on('STATE', (s) => s.lol && s.lol.readyCheck && resolve(s.lol)));
+const started = await (await fetch(`http://${address}/__lol?seconds=5`, { method: 'POST' })).json();
+const lol = await found;
+assert.strictEqual(lol.phase, 'ReadyCheck');
+assert.strictEqual(lol.readyCheck.id, started.id);
+assert.strictEqual(lol.readyCheck.response, 'None');
+assert.ok(lol.readyCheck.secondsLeft > 0 && lol.readyCheck.secondsLeft <= 5);
+assert.strictEqual((await a.client.request('LOL_READY', { checkId: 'rc_stale', accept: true })).error, 'NOT_FOUND');
+const acceptedState = new Promise((resolve) => a.client.on('STATE', (s) => s.lol && s.lol.readyCheck && s.lol.readyCheck.response === 'Accepted' && resolve(s)));
+assert.strictEqual((await a.client.request('LOL_READY', { checkId: started.id, accept: true })).ok, true);
+await acceptedState;
+const champ = new Promise((resolve) => a.client.on('STATE', (s) => s.lol && s.lol.phase === 'ChampSelect' && resolve(s)));
+await champ;
+
+assert.strictEqual(ready.caps.audioApps, true);
+const audioPush = new Promise((resolve) => a.client.on('AUDIO_APPS', resolve));
+assert.strictEqual((await a.client.request('AUDIO_APPS_GET')).ok, true);
+const audio = (await audioPush).apps;
+assert.ok(audio.length > 0 && audio.some((x) => x.icon === null));
+const chrome = audio.find((x) => x.name === 'Google Chrome');
+assert.strictEqual((await fetch(`http://${address}/icons/${chrome.icon}.png?k=${a.client.httpKey()}`)).status, 200);
+const mutedPush = new Promise((resolve) => a.client.on('AUDIO_APPS', (p) => p.apps.some((x) => x.pid === chrome.pid && x.muted) && resolve(p)));
+assert.strictEqual((await a.client.request('AUDIO_APP_SET', { pid: chrome.pid, muted: true })).ok, true);
+await mutedPush;
+assert.strictEqual((await a.client.request('AUDIO_APP_SET', { pid: chrome.pid, volume: 30 })).ok, true);
+assert.strictEqual(a.client.last('AUDIO_APPS').apps.find((x) => x.pid === chrome.pid).volume, 30);
+assert.strictEqual((await a.client.request('AUDIO_APP_SET', { pid: 1, volume: 30 })).error, 'NOT_FOUND');
+assert.strictEqual((await a.client.request('AUDIO_APP_SET', { pid: chrome.pid, volume: 101 })).error, 'BAD_PARAMS');
+
+assert.strictEqual(ready.caps.windows, true);
+const getWindows = async () => {
+  const push = new Promise((resolve) => {
+    const off = a.client.on('WINDOWS', (p) => {
+      off();
+      resolve(p.items);
+    });
+  });
+  assert.strictEqual((await a.client.request('WINDOWS_GET')).ok, true);
+  return push;
+};
+const wins = await getWindows();
+assert.ok(wins.length > 2 && wins[0].active && typeof wins[0].hwnd === 'string');
+const notepad = wins.find((w) => w.minimized);
+assert.strictEqual((await a.client.request('WINDOW_ACT', { hwnd: notepad.hwnd, op: 'focus' })).ok, true);
+const afterFocus = await getWindows();
+assert.deepStrictEqual([afterFocus[0].hwnd, afterFocus[0].active, afterFocus[0].minimized], [notepad.hwnd, true, false]);
+assert.strictEqual(afterFocus.filter((w) => w.active).length, 1);
+assert.strictEqual((await a.client.request('WINDOW_ACT', { hwnd: notepad.hwnd, op: 'close' })).ok, true);
+assert.ok(!(await getWindows()).some((w) => w.hwnd === notepad.hwnd));
+assert.strictEqual((await a.client.request('WINDOW_ACT', { hwnd: notepad.hwnd, op: 'focus' })).error, 'NOT_FOUND');
+assert.strictEqual((await a.client.request('WINDOW_ACT', { hwnd: afterFocus[1].hwnd, op: 'kill' })).error, 'BAD_PARAMS');
+
+assert.strictEqual(ready.caps.windowView, true);
+const shotUrl = (hwnd, k = a.client.httpKey()) => `http://${address}/window/${hwnd}.jpg?k=${k}&w=320&t=1`;
+const live = afterFocus.find((w) => w.hwnd !== notepad.hwnd && !w.minimized);
+const frame = await fetch(shotUrl(live.hwnd));
+assert.strictEqual(frame.status, 200);
+assert.ok((await frame.arrayBuffer()).byteLength > 0);
+assert.strictEqual((await fetch(shotUrl(live.hwnd, 'wrong'))).status, 401);
+assert.strictEqual((await fetch(shotUrl('999'))).status, 404);
+assert.strictEqual((await a.client.request('WINDOW_ACT', { hwnd: live.hwnd, op: 'minimize' })).ok, true);
+assert.strictEqual((await fetch(shotUrl(live.hwnd))).status, 409);
+assert.strictEqual((await a.client.request('WINDOW_ACT', { hwnd: live.hwnd, op: 'restore' })).ok, true);
+assert.strictEqual((await a.client.request('WINDOW_TAP', { hwnd: live.hwnd, x: 0.5, y: 0.25, button: 'left' })).ok, true);
+assert.strictEqual((await a.client.request('WINDOW_TAP', { hwnd: live.hwnd, x: 1.5, y: 0.25, button: 'left' })).error, 'BAD_PARAMS');
+assert.strictEqual((await a.client.request('WINDOW_TAP', { hwnd: '999', x: 0.5, y: 0.5, button: 'right' })).error, 'NOT_FOUND');
+assert.ok(server.log.events.some((e) => e.event === 'WINDOW_TAP' && e.payload.x === 0.5));
+
 const key = a.client.httpKey();
 a.client.disconnect();
 
@@ -84,6 +163,8 @@ const viaToken = await b.until((s) => s.status === 'ready');
 assert.ok(!b.states.some((s) => s.status === 'pin'));
 assert.strictEqual(viaToken.token, null);
 assert.notStrictEqual(viaToken.httpKey, key);
+await b.client.request('STATE_GET');
+assert.deepStrictEqual(await visLog(), [true, false, true, true]);
 assert.strictEqual((await fetch(`http://${address}/icons/x.png?k=${key}`)).status, 401);
 b.client.disconnect();
 

@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 import { parseAddress, isValidPin, DEFAULT_PIN_LENGTH } from './protocol.js';
 
-const PUSH_EVENTS = ['STATE', 'LAYOUT', 'APPS', 'CLIPBOARD'];
+const PUSH_EVENTS = ['STATE', 'LAYOUT', 'APPS', 'CLIPBOARD', 'AUDIO_APPS', 'WINDOWS'];
 const DEFAULT_TIMEOUT = 8000;
 
 export function createDockClient({ onStatus }) {
@@ -14,6 +14,7 @@ export function createDockClient({ onStatus }) {
   let pinLength = DEFAULT_PIN_LENGTH;
   let tokenPending = false;
   let badTokenSeen = false;
+  let visible = typeof document === 'undefined' || document.visibilityState === 'visible';
   const pending = new Map();
   const listeners = new Map();
   const cache = new Map();
@@ -106,6 +107,7 @@ export function createDockClient({ onStatus }) {
           httpBase: target.url,
           httpKey: httpKeyValue
         });
+        s.emit('VISIBILITY', { visible });
         return;
       }
       if (result.error === 'BAD_TOKEN') {
@@ -178,6 +180,11 @@ export function createDockClient({ onStatus }) {
     return true;
   }
 
+  function setVisible(next) {
+    visible = Boolean(next);
+    if (socket && status === 'ready') socket.emit('VISIBILITY', { visible });
+  }
+
   function on(event, fn) {
     if (!listeners.has(event)) listeners.set(event, new Set());
     listeners.get(event).add(fn);
@@ -199,6 +206,7 @@ export function createDockClient({ onStatus }) {
     request,
     exec,
     sendInput,
+    setVisible,
     on,
     last,
     disconnect,

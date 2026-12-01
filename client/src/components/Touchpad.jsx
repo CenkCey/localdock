@@ -14,10 +14,10 @@ import {
   ArrowDown
 } from 'lucide-react';
 import PadField from './PadField.jsx';
-import { accelerate, createCoalescer, createScroller, createZoomer, splitText } from '../touchpad.js';
+import { accelerate, createCoalescer, createScroller, createZoomer } from '../touchpad.js';
+import { useKeyboardInput } from '../hooks.js';
 import { tap, tick } from '../haptics.js';
 
-const SENTINEL = '​';
 const LEFT_KEYS = [
   { key: 'esc', label: 'Esc' },
   { key: 'tab', label: 'Tab' },
@@ -38,12 +38,11 @@ const RIGHT_KEYS = [
 
 export default function Touchpad({ send, onClipboard, canClipboard, onBack, onSign }) {
   const [dragMode, setDragMode] = useState(false);
-  const [keyboard, setKeyboard] = useState(false);
   const [keys, setKeys] = useState(false);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [touching, setTouching] = useState(false);
   const [speed, setSpeed] = useState(1.4);
-  const inputRef = useRef(null);
+  const kb = useKeyboardInput(send);
   const fieldRef = useRef(null);
   const pointers = useRef(new Map());
   const gesture = useRef({ max: 0, moved: false, startedAt: 0, dist: 0, pinch: 0, scroll: 0, mode: '' });
@@ -165,53 +164,6 @@ export default function Touchpad({ send, onClipboard, canClipboard, onBack, onSi
     send({ type: next ? 'down' : 'up', button: 'left' });
   }
 
-  function toggleKeyboard() {
-    tap();
-    const el = inputRef.current;
-    if (!el) return;
-    if (document.activeElement === el) el.blur();
-    else el.focus();
-  }
-
-  function resetInput(el) {
-    el.value = SENTINEL;
-    try {
-      el.setSelectionRange(1, 1);
-    } catch {
-      return;
-    }
-  }
-
-  function onInput(event) {
-    const el = event.currentTarget;
-    const native = event.nativeEvent;
-    if (native.isComposing) return;
-    const type = native.inputType || '';
-    if (type.startsWith('delete') || el.value === '') {
-      send({ type: 'key', key: 'backspace' });
-    } else if (type === 'insertLineBreak' || type === 'insertParagraph') {
-      send({ type: 'key', key: 'enter' });
-    } else {
-      const text = el.value.split(SENTINEL).join('');
-      splitText(text).forEach((part) => send({ type: 'text', text: part }));
-    }
-    resetInput(el);
-  }
-
-  function onCompositionEnd(event) {
-    const el = event.currentTarget;
-    const text = el.value.split(SENTINEL).join('');
-    if (text) splitText(text).forEach((part) => send({ type: 'text', text: part }));
-    resetInput(el);
-  }
-
-  function onKeyDown(event) {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      send({ type: 'key', key: 'enter' });
-    }
-  }
-
   function pcKey(k) {
     const Icon = k.icon;
     return (
@@ -262,7 +214,7 @@ export default function Touchpad({ send, onClipboard, canClipboard, onBack, onSi
         <button className="pad-ic" onClick={onSign} aria-label="Signature">
           <PenLine size={20} strokeWidth={2.25} />
         </button>
-        <button className={keyboard ? 'pad-ic on' : 'pad-ic'} onClick={toggleKeyboard} aria-label="Keyboard" aria-pressed={keyboard}>
+        <button className={kb.active ? 'pad-ic on' : 'pad-ic'} onClick={kb.toggle} aria-label="Keyboard" aria-pressed={kb.active}>
           <Keyboard size={20} strokeWidth={2.25} />
         </button>
         {canClipboard && (
@@ -331,26 +283,7 @@ export default function Touchpad({ send, onClipboard, canClipboard, onBack, onSi
         </button>
       </div>
 
-      <input
-        ref={inputRef}
-        className="hidden-input"
-        type="text"
-        defaultValue={SENTINEL}
-        autoCapitalize="off"
-        autoCorrect="off"
-        autoComplete="off"
-        spellCheck="false"
-        enterKeyHint="enter"
-        aria-label="Keyboard input for the PC"
-        onInput={onInput}
-        onKeyDown={onKeyDown}
-        onCompositionEnd={onCompositionEnd}
-        onFocus={(e) => {
-          setKeyboard(true);
-          resetInput(e.currentTarget);
-        }}
-        onBlur={() => setKeyboard(false)}
-      />
+      <input ref={kb.ref} {...kb.inputProps} />
     </div>
   );
 }

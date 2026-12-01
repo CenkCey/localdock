@@ -11,7 +11,7 @@ const SYSTEM_ICONS = new Set(['OPEN_CMD', 'OPEN_CALC', 'OPEN_TASKMGR']);
 export function AppIcon({ appId }) {
   const { state } = useDockContext();
   const [broken, setBroken] = useState(false);
-  if (broken || !state.httpBase || !state.httpKey) return <AppWindow size="100%" strokeWidth={2} />;
+  if (broken || !appId || !state.httpBase || !state.httpKey) return <AppWindow size="100%" strokeWidth={2} />;
   return (
     <img
       className="app-img"

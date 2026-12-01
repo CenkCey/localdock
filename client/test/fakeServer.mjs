@@ -139,8 +139,34 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
     volume: 40,
     muted: false,
     brightness: 70,
-    media: { status: 'playing', title: 'Golden Hour Drive', artist: 'The Sample Tapes', thumb: pngDataUrl(48, 48, 200) }
+    media: { status: 'playing', title: 'Golden Hour Drive', artist: 'The Sample Tapes', thumb: pngDataUrl(48, 48, 200) },
+    lol: { phase: 'Lobby', readyCheck: null }
   };
+  // Fake LCU: POST /__lol?seconds=10&others=decline starts a ready check, ?phase=Matchmaking just sets the phase.
+  const lolRun = { timer: null, ends: 0, others: 'accept' };
+  function setLol(phase, readyCheck = null) {
+    clearTimeout(lolRun.timer);
+    state.lol = { phase, readyCheck };
+    pushState();
+  }
+  function lolSnapshot() {
+    const rc = state.lol.readyCheck;
+    if (rc) rc.secondsLeft = Math.max(0, Math.ceil((lolRun.ends - Date.now()) / 1000));
+  }
+  let audioApps = [
+    { pid: 4120, name: 'Google Chrome', icon: apps.find((a) => a.name === 'Google Chrome').id, volume: 80, muted: false },
+    { pid: 5032, name: 'Spotify', icon: apps.find((a) => a.name === 'Spotify').id, volume: 45, muted: false },
+    { pid: 6100, name: 'Discord', icon: apps.find((a) => a.name === 'Discord').id, volume: 100, muted: true },
+    { pid: 7344, name: 'Game Audio Helper', icon: null, volume: 60, muted: false }
+  ];
+  const iconOf = (n) => apps.find((a) => a.name === n).id;
+  let windows = [
+    { hwnd: '263442', title: 'YouTube - Google Chrome', app: 'Google Chrome', icon: iconOf('Google Chrome'), active: true, minimized: false },
+    { hwnd: '131234', title: 'localdock - Visual Studio Code', app: 'Visual Studio Code', icon: iconOf('Visual Studio Code'), active: false, minimized: false },
+    { hwnd: '459876', title: 'Untitled - Notepad', app: 'Notepad', icon: iconOf('Notepad'), active: false, minimized: true },
+    { hwnd: '524300', title: 'Friends - Discord', app: 'Discord', icon: iconOf('Discord'), active: false, minimized: false },
+    { hwnd: '600010', title: 'Settings', app: 'Settings', icon: null, active: false, minimized: false }
+  ];
   const tile = (id, kind, ref, label = null) => ({ id, kind, ref, label });
   let layout = {
     version: 1,
@@ -193,6 +219,45 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
     log.inputs = 0;
     res.json({ ok: true });
   });
+  app.post('/__lol', (req, res) => {
+    const phase = String(req.query.phase || 'ReadyCheck');
+    if (phase !== 'ReadyCheck') {
+      setLol(phase);
+      res.json({ ok: true });
+      return;
+    }
+    const seconds = Number(req.query.seconds) || 10;
+    lolRun.others = req.query.others === 'decline' ? 'decline' : 'accept';
+    lolRun.ends = Date.now() + seconds * 1000;
+    const id = `rc_${Date.now()}`;
+    setLol('ReadyCheck', { id, secondsLeft: seconds, response: 'None' });
+    lolRun.timer = setTimeout(() => setLol('Lobby'), seconds * 1000);
+    res.json({ ok: true, id });
+  });
+  // shortcut: serves PNG at the .jpg path (browsers sniff); switch to real JPEG only if a test needs it.
+  app.get('/window/:file', (req, res) => {
+    if (!keys.has(req.query.k)) {
+      res.status(401).end();
+      return;
+    }
+    const win = windows.find((w) => `${w.hwnd}.jpg` === req.params.file);
+    if (!win) {
+      res.status(404).end();
+      return;
+    }
+    if (win.minimized) {
+      res.status(409).end();
+      return;
+    }
+    const w = Math.max(64, Math.min(640, Number(req.query.w) || 640));
+    const h = Math.round(w * 0.6);
+    const shift = Math.floor(Date.now() / 100) % w;
+    const a = hue(hash(win.hwnd) % 360);
+    const b = hue((hash(win.hwnd) + 120) % 360);
+    res.set('Content-Type', 'image/png');
+    res.set('Cache-Control', 'no-store');
+    res.send(makePng(w, h, (x, y) => (Math.abs(x - shift) < 6 || y < 24 ? [...b, 255] : [...a, 255])));
+  });
   app.get('/icons/:file', (req, res) => {
     if (!keys.has(req.query.k)) {
       res.status(401).end();
@@ -232,8 +297,15 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
   const io = new Server(server, { transports: ['websocket'], cors: { origin: '*' }, maxHttpBufferSize: 8e6 });
 
   function pushState() {
+    lolSnapshot();
     io.sockets.sockets.forEach((s) => {
       if (s.data.authed) s.emit('STATE', state);
+    });
+  }
+
+  function pushAudioApps() {
+    io.sockets.sockets.forEach((s) => {
+      if (s.data.authed) s.emit('AUDIO_APPS', { apps: audioApps });
     });
   }
 
@@ -260,10 +332,11 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
           name,
           httpKey: socket.data.key,
           actions: ACTIONS,
-          caps: { volume: true, brightness: true, media: true, input: true, clipboard: true, capture: true, upload: true, apps: true }
+          caps: { volume: true, brightness: true, media: true, input: true, clipboard: true, capture: true, upload: true, apps: true, lol: true, audioApps: true, windows: true, windowView: true }
         };
         if (token) result.token = token;
         socket.emit('AUTH_RESULT', result);
+        lolSnapshot();
         socket.emit('STATE', state);
       };
       if (payload && payload.token) {
@@ -300,7 +373,78 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
     handle('INPUT', () => {
       log.inputs += 1;
     });
+    handle('VISIBILITY', (p) => {
+      socket.data.visible = p.visible === true;
+    });
+    handle('LOL_READY', (p, reply, fail) => {
+      const rc = state.lol.readyCheck;
+      if (!rc || rc.id !== p.checkId) {
+        fail('NOT_FOUND');
+        return;
+      }
+      rc.response = p.accept ? 'Accepted' : 'Declined';
+      pushState();
+      reply();
+      clearTimeout(lolRun.timer);
+      if (!p.accept) lolRun.timer = setTimeout(() => setLol('Lobby'), 1000);
+      else lolRun.timer = setTimeout(() => setLol(lolRun.others === 'decline' ? 'Matchmaking' : 'ChampSelect'), 1500);
+    });
+    handle('AUDIO_APPS_GET', (p, reply) => {
+      socket.emit('AUDIO_APPS', { apps: audioApps });
+      reply();
+    });
+    handle('AUDIO_APP_SET', (p, reply, fail) => {
+      const app = audioApps.find((a) => a.pid === p.pid);
+      const hasVolume = p.volume !== undefined;
+      const hasMuted = p.muted !== undefined;
+      if ((!hasVolume && !hasMuted) || (hasVolume && !(Number.isInteger(p.volume) && p.volume >= 0 && p.volume <= 100)) || (hasMuted && typeof p.muted !== 'boolean')) {
+        fail('BAD_PARAMS');
+        return;
+      }
+      if (!app) {
+        fail('NOT_FOUND');
+        return;
+      }
+      audioApps = audioApps.map((a) => (a === app ? { ...a, ...(hasVolume ? { volume: p.volume } : {}), ...(hasMuted ? { muted: p.muted } : {}) } : a));
+      pushAudioApps();
+      reply();
+    });
+    handle('WINDOWS_GET', (p, reply) => {
+      socket.emit('WINDOWS', { items: windows });
+      reply();
+    });
+    // Like the real server: no WINDOWS push after an op, the client asks again.
+    handle('WINDOW_ACT', (p, reply, fail) => {
+      if (!['focus', 'minimize', 'maximize', 'restore', 'close'].includes(p.op)) {
+        fail('BAD_PARAMS');
+        return;
+      }
+      const win = windows.find((w) => w.hwnd === p.hwnd);
+      if (!win) {
+        fail('NOT_FOUND');
+        return;
+      }
+      const rest = windows.filter((w) => w !== win);
+      if (p.op === 'close') windows = rest;
+      else if (p.op === 'minimize') windows = [...rest, { ...win, minimized: true }];
+      else windows = [{ ...win, minimized: false }, ...rest];
+      if (p.op !== 'maximize') windows = windows.map((w, i) => ({ ...w, active: i === 0 && !w.minimized }));
+      reply();
+    });
+    handle('WINDOW_TAP', (p, reply, fail) => {
+      const inRange = (v) => typeof v === 'number' && v >= 0 && v <= 1;
+      if (!inRange(p.x) || !inRange(p.y) || !['left', 'right'].includes(p.button)) {
+        fail('BAD_PARAMS');
+        return;
+      }
+      if (!windows.some((w) => w.hwnd === p.hwnd)) {
+        fail('NOT_FOUND');
+        return;
+      }
+      reply();
+    });
     handle('STATE_GET', (p, reply) => {
+      lolSnapshot();
       socket.emit('STATE', state);
       reply();
     });
@@ -416,6 +560,7 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
     getLayout: () => layout,
     close: () =>
       new Promise((resolve) => {
+        clearTimeout(lolRun.timer);
         io.close(() => resolve());
         server.closeAllConnections();
       })

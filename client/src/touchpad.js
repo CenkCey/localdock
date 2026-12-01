@@ -97,3 +97,15 @@ export function createZoomer(send, step = 30) {
 
   return { add, reset };
 }
+
+// Maps a tap on an object-fit: contain box to 0..1 image coordinates. Returns null in the letterbox.
+export function tapPoint(box, imageWidth, imageHeight, clientX, clientY) {
+  if (!imageWidth || !imageHeight || !box.width || !box.height) return null;
+  const scale = Math.min(box.width / imageWidth, box.height / imageHeight);
+  const drawnW = imageWidth * scale;
+  const drawnH = imageHeight * scale;
+  const x = (clientX - box.left - (box.width - drawnW) / 2) / drawnW;
+  const y = (clientY - box.top - (box.height - drawnH) / 2) / drawnH;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}

@@ -7,6 +7,7 @@ import {
   errorText,
   iconUrl,
   uploadUrl,
+  windowUrl,
   uploadErrorText,
   fetchHello
 } from '../src/protocol.js';
@@ -87,5 +88,7 @@ assert.strictEqual(tileLabel({ kind: 'action', ref: 'OPEN_CALC', label: 'Calc' }
 assert.strictEqual(tileLabel({ kind: 'folder', ref: 'C:\\Users\\me\\Documents\\', label: null }), 'Documents');
 assert.strictEqual(tileLabel({ kind: 'url', ref: 'https://www.example.com/x', label: null }), 'example.com');
 assert.strictEqual(tileLabel({ kind: 'app', ref: 'app_1', label: null }), 'App');
+
+assert.strictEqual(windowUrl('http://h:3000', 'k y', '263442', 1280, 7), 'http://h:3000/window/263442.jpg?k=k%20y&w=1280&t=7');
 
 console.log('protocol tests passed');

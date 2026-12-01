@@ -28,7 +28,7 @@ import {
   saveSettings,
   sanitizeSettings
 } from '../src/settings.js';
-import { accelerate, createCoalescer, createScroller, splitText } from '../src/touchpad.js';
+import { accelerate, createCoalescer, createScroller, splitText, tapPoint } from '../src/touchpad.js';
 
 function memory(initial = {}) {
   const data = { ...initial };
@@ -243,5 +243,17 @@ assert.strictEqual(scrolls[2].dy, -20);
 assert.deepStrictEqual(splitText('abc', 2), ['ab', 'c']);
 assert.strictEqual(splitText('x'.repeat(450)).length, 3);
 assert.deepStrictEqual(splitText('😀😀😀', 2), ['😀😀', '😀']);
+
+// 400x200 image in a 400x400 box: drawn at y 100..300, letterbox above and below.
+const box = { left: 10, top: 20, width: 400, height: 400 };
+assert.deepStrictEqual(tapPoint(box, 400, 200, 210, 220), { x: 0.5, y: 0.5 });
+assert.deepStrictEqual(tapPoint(box, 400, 200, 10, 120), { x: 0, y: 0 });
+assert.deepStrictEqual(tapPoint(box, 400, 200, 410, 320), { x: 1, y: 1 });
+assert.strictEqual(tapPoint(box, 400, 200, 210, 60), null);
+assert.strictEqual(tapPoint(box, 400, 200, 210, 380), null);
+assert.strictEqual(tapPoint(box, 0, 0, 210, 220), null);
+// 100x400 image in a 400x400 box: drawn at x 150..250.
+assert.deepStrictEqual(tapPoint({ left: 0, top: 0, width: 400, height: 400 }, 100, 400, 175, 100), { x: 0.25, y: 0.25 });
+assert.strictEqual(tapPoint({ left: 0, top: 0, width: 400, height: 400 }, 100, 400, 100, 100), null);
 
 console.log('logic tests passed');
