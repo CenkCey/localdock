@@ -2572,7 +2572,7 @@ ul {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  touch-action: manipulation;
+  touch-action: none;
   -webkit-touch-callout: none;
   user-select: none;
 }

@@ -60,10 +60,11 @@ Quick controls, then **Windows** lists the windows you would see in Alt+Tab. The
 
 <img src="assets/window-view.png" alt="Live view of a single window with an fps indicator" width="760">
 
-**View** shows a live image of one window. Tap to left click, hold to right click. The coloured frame above is the fake server's placeholder image, a real window appears in its place.
+**View** shows a live image of one window. Tap to left click, hold to right click, drag up or down to scroll (finger down scrolls up, like on a phone). The coloured frame above is the fake server's placeholder image, a real window appears in its place.
 
-- Frames are JPEGs from `GET /window/<hwnd>.jpg` at about 2 to 4 fps. The current rate is shown in the corner.
+- Frames are JPEGs from `GET /window/<hwnd>.jpg` as fast as the previous one finishes, capped at about 16 fps (a capture takes 15 to 55 ms on the test PC). The current rate is shown in the corner.
 - Capture and clicks run in a second helper instance that is per-monitor DPI aware. It starts on first use and keeps running, so the view never waits behind media and clipboard polling.
+- Scrolling sends `WINDOW_SCROLL` wheel notches at the point where the drag started, one request at a time, so a fast drag never queues up or answers `BUSY`.
 - Tap coordinates are normalised to the image and mapped to physical pixels, including on secondary monitors with negative coordinates.
 - A minimized window returns `MINIMIZED`, restore it from the windows list first.
 - Exclusive full-screen games and DRM video render black. This is a Windows limitation.

@@ -46,7 +46,7 @@ Follow the "Telegram (League ready check)" section in `docs/setup-windows.md`:
 - [ ] Chrome, Electron (Discord), a Store app and a classic Win32 app render. Black frames for exclusive full-screen games or DRM video are expected.
 - [ ] Taps land where the image shows, on a second monitor and at 125 % / 150 % scaling (per-monitor DPI v2 in the `--per-monitor` helper instance). Offset clicks mean the DPI call failed: check `Native.SetPerMonitorDpiAware`.
 - [ ] Tap = left click, hold = right click. A minimized window can be restored from the view.
-- [ ] CPU use at 2-4 fps is acceptable; the second helper instance starts on first use and stays running.
+- [ ] CPU use at up to 16 fps is acceptable; the second helper instance starts on first use and stays running.
 
 ## 6. iPhone-only checks
 
