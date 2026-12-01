@@ -4,10 +4,10 @@ The v2 branch was developed and tested on macOS (unit, integration, e2e, client 
 
 ## 0. Get the branch and build
 
-- [ ] `git fetch && git checkout v2`
-- [ ] `server\build-helper.bat` builds `LocalDock.Helper.exe` (must finish with 0 errors; fix compile errors in `server/helper/*.cs` first, new code is in `LolOps.cs`, `ProcessInfo.cs`, `WindowOps.cs`, `Audio.cs`, `Native.cs`).
-- [ ] `cd server && npm ci && npm test`
-- [ ] `server\start-server.bat` (or the tray app in `desktop/`). The terminal prints the address, the PIN and a `Telegram:` line.
+- [x] `git fetch && git checkout v2`
+- [x] `server\build-helper.bat` builds `LocalDock.Helper.exe` (must finish with 0 errors; fix compile errors in `server/helper/*.cs` first, new code is in `LolOps.cs`, `ProcessInfo.cs`, `WindowOps.cs`, `Audio.cs`, `Native.cs`).
+- [x] `cd server && npm ci && npm test`
+- [x] `server\start-server.bat` (or the tray app in `desktop/`). The terminal prints the address, the PIN and a `Telegram:` line.
 
 ## 1. Telegram bot (one time)
 
@@ -28,7 +28,7 @@ Follow the "Telegram (League ready check)" section in `docs/setup-windows.md`:
 
 ## 3. Per-app audio mixer
 
-- [ ] `caps.audioApps` is true after startup (false means the COM interfaces in `Audio.cs` failed).
+- [x] `caps.audioApps` is true after startup (false means the COM interfaces in `Audio.cs` failed).
 - [ ] Chrome (YouTube) and Spotify appear; per-app volume and mute work; names and icons look right.
 - [ ] Known limits to confirm: only the default output device; a browser can appear twice when two of its processes hold audio sessions.
 - [ ] Dragging a slider quickly keeps the last value and never answers `BUSY`.
