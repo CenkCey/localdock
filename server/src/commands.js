@@ -219,6 +219,18 @@ function createCommands(ctx) {
       });
     },
 
+    // No lock, like frames: the window-view helper runs commands one at a time, so a fast drag never answers BUSY.
+    async WINDOW_SCROLL(socket, p) {
+      if (!caps.windowView) return NOT_SUPPORTED;
+      const unit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+      if (typeof p.hwnd !== 'string' || !HWND_RE.test(p.hwnd) || !unit(p.x) || !unit(p.y)) return BAD;
+      if (!Number.isInteger(p.dy) || p.dy === 0 || Math.abs(p.dy) > 20) return BAD;
+      const pid = await winlist.ensure(p.hwnd);
+      if (pid === undefined) return NOT_FOUND;
+      await platform.windowScroll(p.hwnd, pid, p.x, p.y, p.dy);
+      return OK;
+    },
+
     async CLIPBOARD_GET(socket) {
       socket.emit('CLIPBOARD', { items: clipboard.list() });
       return OK;

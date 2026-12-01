@@ -62,7 +62,7 @@ function createHttp(ctx) {
     res.sendFile(path.resolve(file));
   });
 
-  // No lock: frames are reads, so 2-4 fps polling never makes a command answer BUSY.
+  // No lock: frames are reads, so fast polling never makes a command answer BUSY.
   app.get('/window/:file', guard, async (req, res) => {
     const match = WINDOW_RE.exec(req.params.file);
     if (!match || !caps.windowView) {

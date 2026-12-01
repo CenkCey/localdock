@@ -305,6 +305,17 @@ Only when `caps.windows`, otherwise `NOT_SUPPORTED`.
 - The server brings the window to the front (restoring it if minimized), moves the real mouse pointer there and clicks. Typing uses the existing `INPUT text/key`.
 - `NOT_FOUND` if `hwnd` is unknown or gone (the server re-reads its window list once before saying so), `EXEC_FAILED` if Windows refuses focus.
 
+### WINDOW_SCROLL (window view)
+
+```json
+{ "id": "s1", "hwnd": "263442", "x": 0.5, "y": 0.5, "dy": 3 }
+```
+
+- Only when `caps.windowView`, otherwise `NOT_SUPPORTED`. `x`, `y` as in `WINDOW_TAP`. `dy` is an integer of wheel notches, -20..20 and not 0: positive scrolls up, negative scrolls down.
+- The server brings the window to the front if it is not already, moves the pointer to the point and turns the mouse wheel. It never restores a minimized window (`EXEC_FAILED`, restore it with `WINDOW_ACT` first).
+- Takes no lock, so it never answers `BUSY`. The client sends the next `WINDOW_SCROLL` only after the previous one is answered.
+- `NOT_FOUND` if `hwnd` is unknown or gone, `BAD_PARAMS` for a bad `dy` or point.
+
 ## 5. Touchpad, keyboard, clipboard, capture, signature
 
 ### INPUT (client -> server, no id, no answer)

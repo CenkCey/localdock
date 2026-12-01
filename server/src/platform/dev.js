@@ -34,6 +34,7 @@ function create(config) {
   log.windows = [];
   log.frames = 0;
   log.taps = [];
+  log.scrolls = [];
   const windows = [
     { hwnd: '1001', title: 'YouTube - Google Chrome', pid: 4242, path: 'C:\\fake\\chrome.exe', app: 'Google Chrome', active: true, minimized: false },
     { hwnd: '1002', title: 'notes.txt - Notepad', pid: 6161, path: 'C:\\fake\\notepad.exe', app: 'Notepad', active: false, minimized: false },
@@ -214,6 +215,12 @@ function create(config) {
       const w = windows.find((v) => v.hwnd === hwnd && v.pid === pid);
       if (!w) throw codedError('NOT_FOUND');
       log.taps.push({ hwnd, x, y, button });
+    },
+
+    async windowScroll(hwnd, pid, x, y, dy) {
+      const w = windows.find((v) => v.hwnd === hwnd && v.pid === pid);
+      if (!w) throw codedError('NOT_FOUND');
+      log.scrolls.push({ hwnd, x, y, dy });
     },
 
     async setAudioApp(pid, patch) {

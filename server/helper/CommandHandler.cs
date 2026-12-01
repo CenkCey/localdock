@@ -72,6 +72,9 @@ internal sealed class CommandHandler
             case "win_tap":
                 WindowOps.Tap((IntPtr)req.Long("hwnd"), (uint)req.Int("pid"), req.Double("x"), req.Double("y"), req.Str("button") == "right");
                 return true;
+            case "win_scroll":
+                WindowOps.Scroll((IntPtr)req.Long("hwnd"), (uint)req.Int("pid"), req.Double("x"), req.Double("y"), Math.Clamp(req.Int("dy"), -20, 20));
+                return true;
             default:
                 throw new InvalidOperationException("unknown command");
         }

@@ -328,6 +328,10 @@ function create() {
       await view.request({ cmd: 'win_tap', hwnd, pid, x, y, button }, 10000);
     },
 
+    async windowScroll(hwnd, pid, x, y, dy) {
+      await view.request({ cmd: 'win_scroll', hwnd, pid, x, y, dy }, 10000);
+    },
+
     launchApp(appPath) {
       if (appPath.startsWith('uwp:')) return launch('explorer.exe', [`shell:AppsFolder\\${appPath.slice(4)}`]);
       return launch('explorer.exe', [appPath]);

@@ -772,6 +772,15 @@ async function testWindowView(ctx) {
     assert.strictEqual((await a.cmd('WINDOW_TAP', bad)).error, 'BAD_PARAMS', JSON.stringify(bad));
   }
   assert.strictEqual((await a.cmd('WINDOW_TAP', { hwnd: '999', x: 0, y: 0, button: 'left' })).error, 'NOT_FOUND');
+
+  // Scroll: no lock, so a burst never answers BUSY.
+  const bursts = await Promise.all([1, -3, 20, -20].map((dy) => a.cmd('WINDOW_SCROLL', { hwnd: '1002', x: 0.5, y: 0.5, dy })));
+  assert.deepStrictEqual(bursts.map((r) => r.ok), [true, true, true, true]);
+  assert.strictEqual((await devLog(ctx.key)).scrolls.length, 4);
+  for (const bad of [{ dy: 0 }, { dy: 21 }, { dy: 1.5 }, { dy: '1' }, { dy: 1, x: 2 }, { dy: 1, hwnd: 1002 }]) {
+    assert.strictEqual((await a.cmd('WINDOW_SCROLL', { hwnd: '1002', x: 0.5, y: 0.5, ...bad })).error, 'BAD_PARAMS', JSON.stringify(bad));
+  }
+  assert.strictEqual((await a.cmd('WINDOW_SCROLL', { hwnd: '999', x: 0, y: 0, dy: 1 })).error, 'NOT_FOUND');
 }
 
 async function testRestart(ctx) {
@@ -810,6 +819,7 @@ async function testRestart(ctx) {
   assert.strictEqual(res.caps.volume, true);
   assert.strictEqual(res.caps.windowView, false);
   assert.strictEqual((await c.cmd('WINDOW_TAP', { hwnd: '1001', x: 0, y: 0, button: 'left' })).error, 'NOT_SUPPORTED');
+  assert.strictEqual((await c.cmd('WINDOW_SCROLL', { hwnd: '1001', x: 0, y: 0, dy: 1 })).error, 'NOT_SUPPORTED');
   assert.strictEqual((await fetch(`${URL}/window/1001.jpg?k=${res.httpKey}`)).status, 404);
   const state = await c.take('STATE');
   assert.strictEqual(state.brightness, null);

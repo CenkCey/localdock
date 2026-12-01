@@ -153,6 +153,9 @@ assert.strictEqual((await a.client.request('WINDOW_TAP', { hwnd: live.hwnd, x: 0
 assert.strictEqual((await a.client.request('WINDOW_TAP', { hwnd: live.hwnd, x: 1.5, y: 0.25, button: 'left' })).error, 'BAD_PARAMS');
 assert.strictEqual((await a.client.request('WINDOW_TAP', { hwnd: '999', x: 0.5, y: 0.5, button: 'right' })).error, 'NOT_FOUND');
 assert.ok(server.log.events.some((e) => e.event === 'WINDOW_TAP' && e.payload.x === 0.5));
+assert.strictEqual((await a.client.request('WINDOW_SCROLL', { hwnd: live.hwnd, x: 0.5, y: 0.5, dy: -3 })).ok, true);
+assert.strictEqual((await a.client.request('WINDOW_SCROLL', { hwnd: live.hwnd, x: 0.5, y: 0.5, dy: 0 })).error, 'BAD_PARAMS');
+assert.strictEqual((await a.client.request('WINDOW_SCROLL', { hwnd: '999', x: 0.5, y: 0.5, dy: 1 })).error, 'NOT_FOUND');
 
 const key = a.client.httpKey();
 a.client.disconnect();

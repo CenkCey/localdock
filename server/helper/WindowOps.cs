@@ -134,15 +134,32 @@ internal static class WindowOps
     // x and y are 0..1 of the window rectangle, the same rectangle the frame image is taken from.
     public static void Tap(IntPtr hwnd, uint pid, double x, double y, bool right)
     {
+        Aim(hwnd, pid, x, y, restore: true);
+        Native.mouse_event(right ? 0x0008u : 0x0002u, 0, 0, 0, UIntPtr.Zero);
+        Native.mouse_event(right ? 0x0010u : 0x0004u, 0, 0, 0, UIntPtr.Zero);
+    }
+
+    // Wheel notches at the point: positive scrolls up, negative down. Never restores a minimized window.
+    public static void Scroll(IntPtr hwnd, uint pid, double x, double y, int notches)
+    {
+        Aim(hwnd, pid, x, y, restore: false);
+        Native.mouse_event(0x0800u, 0, 0, unchecked((uint)(notches * 120)), UIntPtr.Zero);
+    }
+
+    // Brings the window forward when needed and puts the pointer on the 0..1 point of its rectangle.
+    private static void Aim(IntPtr hwnd, uint pid, double x, double y, bool restore)
+    {
         Require(hwnd, pid);
         bool wasMinimized = Native.IsIconic(hwnd);
-        if (!Focus(hwnd)) throw new InvalidOperationException("focus refused");
-        if (wasMinimized) Thread.Sleep(250);
+        if (wasMinimized && !restore) throw new InvalidOperationException("MINIMIZED");
+        if (wasMinimized || Native.GetForegroundWindow() != hwnd)
+        {
+            if (!Focus(hwnd)) throw new InvalidOperationException("focus refused");
+            if (wasMinimized) Thread.Sleep(250);
+        }
         if (!Native.GetWindowRect(hwnd, out Native.RECT r)) throw Gone();
         int px = r.Left + (int)Math.Round(x * Math.Max(0, r.Right - r.Left - 1));
         int py = r.Top + (int)Math.Round(y * Math.Max(0, r.Bottom - r.Top - 1));
         if (!Native.SetCursorPos(px, py)) throw new InvalidOperationException("tap refused");
-        Native.mouse_event(right ? 0x0008u : 0x0002u, 0, 0, 0, UIntPtr.Zero);
-        Native.mouse_event(right ? 0x0010u : 0x0004u, 0, 0, 0, UIntPtr.Zero);
     }
 }

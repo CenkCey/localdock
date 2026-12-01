@@ -431,6 +431,18 @@ export async function startFakeServer({ port = 3000, pin = '123456', name = 'STU
       if (p.op !== 'maximize') windows = windows.map((w, i) => ({ ...w, active: i === 0 && !w.minimized }));
       reply();
     });
+    handle('WINDOW_SCROLL', (p, reply, fail) => {
+      const inRange = (v) => typeof v === 'number' && v >= 0 && v <= 1;
+      if (!inRange(p.x) || !inRange(p.y) || !Number.isInteger(p.dy) || p.dy === 0 || Math.abs(p.dy) > 20) {
+        fail('BAD_PARAMS');
+        return;
+      }
+      if (!windows.some((w) => w.hwnd === p.hwnd)) {
+        fail('NOT_FOUND');
+        return;
+      }
+      reply();
+    });
     handle('WINDOW_TAP', (p, reply, fail) => {
       const inRange = (v) => typeof v === 'number' && v >= 0 && v <= 1;
       if (!inRange(p.x) || !inRange(p.y) || !['left', 'right'].includes(p.button)) {
