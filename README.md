@@ -56,6 +56,18 @@ LocalDock turns an iPhone into a customizable control surface for a Windows PC. 
 |:--:|:--:|
 | <img src="docs/assets/scene-dusk.png" width="420"> | <img src="docs/assets/scene-midnight.png" width="420"> |
 
+**New in v2** (details in [docs/features-v2.md](docs/features-v2.md))
+
+| Ready check | Volume mixer |
+|:--:|:--:|
+| <img src="docs/assets/ready-check.png" width="420"> | <img src="docs/assets/volume-mixer.png" width="420"> |
+
+| Open windows | Window view |
+|:--:|:--:|
+| <img src="docs/assets/windows-list.png" width="420"> | <img src="docs/assets/window-view.png" width="420"> |
+
+These four were captured against the development fake server, so they show sample data.
+
 **Windows tray panel**
 
 <img src="docs/assets/desktop-panel.png" width="380" alt="LocalDock desktop panel">

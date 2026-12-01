@@ -27,7 +27,7 @@ LocalDock, iPhone'u Windows bilgisayar için özelleştirilebilir bir kontrol y�
 
 ## Ekran görüntüleri
 
-Görseller için [İngilizce README](README.md#screenshots) sayfasına bak.
+Görseller için [İngilizce README](README.md#screenshots) sayfasına bak. v2 özelliklerinin (ready check, ses mikseri, pencere listesi ve görünümü) ekran görüntülü anlatımı: [docs/features-v2.md](docs/features-v2.md) (İngilizce).
 
 ## Hızlı başlangıç
 
