@@ -18,7 +18,7 @@ LocalDock, iPhone'u Windows bilgisayar için özelleştirilebilir bir kontrol y�
 - **Tuş dock'u.** Kurulu her uygulamayı (Microsoft Store dahil), klasörleri ve bağlantıları aç, hazır eylemleri çalıştır. Çok sayfa, sürükleyerek sıralama, sayfa başına 4, 6 veya 8 tuş.
 - **Hızlı kontroller.** Ses, parlaklık, medya kontrolü ve çalan parça bilgisi.
 - **Touchpad ve klavye.** Fare, iki parmakla kaydırma, kıstırarak yakınlaştırma, sürükleme, PC kısayol tuşları ve yazma.
-- **Karıştırıcı ve pencereler.** Uygulama başına ses (tarayıcıyı diğerlerine dokunmadan sustur), açık pencereler listesi (öne getir, küçült, kapat) ve dokunabildiğin canlı pencere görünümü.
+- **Karıştırıcı ve pencereler.** Uygulama başına ses (tarayıcıyı diğerlerine dokunmadan sustur), açık pencereler listesi (öne getir, küçült, kapat) ve dokunabildiğin, basılı tutabildiğin ve kaydırabildiğin canlı pencere görünümü.
 - **League maç bulundu.** Maç bulununca uygulamada bir kart, uygulama arka plandaysa Kabul et ve Reddet düğmeli bir Telegram mesajı. İsteğe bağlı, bkz. [docs/setup-windows.md](docs/setup-windows.md#telegram-league-ready-check).
 - **Pano, dosya, ekran.** Metni PC panosuna gönder, dosya yükle, ekran görüntüsü al, imza gönder.
 - **Cam tasarım.** Sekiz arka plan, şeffaf, buzlu veya füme cam, isteğe bağlı sürükleyici ve performans modu.
@@ -65,6 +65,15 @@ League maç bulundu bildirimi için: [@BotFather](https://t.me/BotFather) ile `/
 ### 3. Bağlan
 
 Telefon ve PC aynı Wi-Fi'da olmalı. Telefonu yatay tut, PC panelindeki adresi, sonra PIN'i gir. Sonraki bağlantılar PIN istemez.
+
+## v2 ile gelenler
+
+Hızlı kontrolleri aç (üstteki medya çubuğuna dokun), karıştırıcı ve pencere listesi orada. Ekran görüntüleri ve ayrıntılar: [docs/features-v2.md](docs/features-v2.md) (İngilizce).
+
+- **League maç bulundu.** Maç bulununca geri sayımlı tam ekran kart. Uygulama arka plandaysa Kabul et ve Reddet düğmeli Telegram mesajı.
+- **Uygulama başına ses.** Ses veren her uygulama için ayrı kaydırıcı ve sessize alma.
+- **Açık pencereler.** Alt+Tab'deki pencereler. Öne getir, küçült, büyüt, geri yükle, kapat.
+- **Pencere görünümü.** Tek bir pencerenin canlı görüntüsü, yaklaşık 16 fps. Dokun: tıkla, basılı tut: sağ tık, sürükle: kaydır.
 
 ## Geliştirme
 

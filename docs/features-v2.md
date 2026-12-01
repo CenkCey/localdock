@@ -74,6 +74,14 @@ Quick controls, then **Windows** lists the windows you would see in Alt+Tab. The
 
 The server tells the client what the PC supports in the `caps` object. A missing capability hides the matching control, so a PC without a feature never shows a dead button. v2 adds `lol`, `audioApps`, `windows` and `windowView`. See [protocol.md](protocol.md).
 
+## Tested on
+
+The Windows-side code was run on Windows 11 with a live League client: window list, window capture, taps, scrolling, per-app volume, League discovery and the ready-check polling, plus a Telegram round trip. The first-run notes below are what is still open.
+
+- The League ready-check window length is assumed to be 12 s (`timer` itself is confirmed as elapsed seconds). The card's countdown can reach 0 a moment early if the real window is shorter.
+- Tap and scroll mapping was checked on a secondary monitor at 100 % scaling. Mixed 125 % / 150 % scaling is untested.
+- Per-app volume covers the default output device only.
+
 ## Trying it without a PC
 
 ```
