@@ -1,6 +1,6 @@
 const PHASE_PATH = '/lol-gameflow/v1/gameflow-phase';
 const RC_PATH = '/lol-matchmaking/v1/ready-check';
-// shortcut: assumed 12 s window with `timer` = seconds elapsed, verify on a live client
+// shortcut: `timer` is elapsed seconds (verified live); the 12 s window is still assumed, a real check ended at timer=10
 const READY_SECONDS = 12;
 const RESPONSES = new Set(['None', 'Accepted', 'Declined']);
 const NOT_FOUND = { ok: false, error: 'NOT_FOUND' };

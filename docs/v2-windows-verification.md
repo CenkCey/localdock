@@ -13,17 +13,17 @@ The v2 branch was developed and tested on macOS (unit, integration, e2e, client 
 
 Follow the "Telegram (League ready check)" section in `docs/setup-windows.md`:
 
-- [ ] Create a bot with `@BotFather`, copy the token. The token is a secret: never commit it, never paste it into logs or issues.
-- [ ] Write `%APPDATA%\LocalDock\telegram.json` as `{ "token": "<token>" }`.
-- [ ] Restart the server: the banner must say `Telegram: on (not paired ...)`.
-- [ ] Send `/start <PIN>` to the bot. The banner/log must now say paired.
+- [x] Create a bot with `@BotFather`, copy the token. The token is a secret: never commit it, never paste it into logs or issues.
+- [x] Write `%APPDATA%\LocalDock\telegram.json` as `{ "token": "<token>" }`.
+- [x] Restart the server: the banner must say `Telegram: on (not paired ...)`.
+- [x] Send `/start <PIN>` to the bot. The banner/log must now say paired.
 
 ## 2. League ready check
 
-- [ ] With the League client open, the server finds it (phase appears in `STATE.lol`). Check that `Win32_Process.CommandLine` yields `--app-port` and `--remoting-auth-token`; if League runs as admin the server falls back to the lockfile in the default install folder.
-- [ ] Phone app open: queue shows "In queue" in the Island; a found match opens the full-screen card; Accept and Decline work.
-- [ ] Phone app in the background or locked: a Telegram message with Accept/Decline arrives and the buttons work. Pressing a button on an old message does nothing.
-- [ ] Confirm the real ready-check `timer` meaning (assumed: seconds elapsed, about 12 s window). If wrong, fix `server/src/lol.js` and the countdown.
+- [x] With the League client open, the server finds it (phase appears in `STATE.lol`). Check that `Win32_Process.CommandLine` yields `--app-port` and `--remoting-auth-token`; if League runs as admin the server falls back to the lockfile in the default install folder.
+- [x] Phone app open: queue shows "In queue" in the Island; a found match opens the full-screen card; Accept and Decline work.
+- [x] Phone app in the background or locked: a Telegram message with Accept/Decline arrives and the buttons work. Pressing a button on an old message does nothing.
+- [ ] Confirm the real ready-check `timer` meaning. Confirmed: `timer` counts elapsed whole seconds (0 to 10 on a live check, ChampSelect followed at 10). Still open: whether the window is 10 s or 12 s, so `READY_SECONDS` stays 12.
 - [ ] Foreground detection: backgrounding the app sends `VISIBILITY false`; with a suspended app the server stops counting it as foreground within about 10 s (ping 5 s / 5 s).
 
 ## 3. Per-app audio mixer
