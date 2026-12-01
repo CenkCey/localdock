@@ -2,6 +2,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { solidPng, TINY_JPEG } = require('./png');
+const { codedError } = require('../lock');
+const { PHASE_PATH, RC_PATH } = require('../lol');
 
 const APP_NAMES = [
   'Visual Studio Code', 'Google Chrome', 'Mozilla Firefox', 'Spotify', 'Discord', 'Steam',
@@ -18,10 +20,25 @@ function create(config) {
   const tmp = path.join(config.DATA_DIR, 'tmp');
   const delay = Number(process.env.LOCALDOCK_DEV_DELAY_MS) || 0;
   const noBrightness = process.env.LOCALDOCK_DEV_NO_BRIGHTNESS === '1';
+  const noWindowView = process.env.LOCALDOCK_DEV_NO_WINDOWVIEW === '1';
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const fake = { volume: 30, muted: false, brightness: 70, track: 0, status: 'playing' };
-  const log = { input: [], actions: [], launched: [], pastes: 0, clipboard: null, clipboardImage: null };
+  const log = { input: [], actions: [], launched: [], pastes: 0, clipboard: null, clipboardImage: null, lol: [] };
+  let lol = null;
+  const audio = [
+    { pid: 4242, name: 'Google Chrome', path: 'C:\\fake\\chrome.exe', volume: 80, muted: false },
+    { pid: 5151, name: 'Spotify', path: 'C:\\fake\\Spotify.exe', volume: 60, muted: false }
+  ];
+  log.audio = [];
+  log.windows = [];
+  log.frames = 0;
+  log.taps = [];
+  const windows = [
+    { hwnd: '1001', title: 'YouTube - Google Chrome', pid: 4242, path: 'C:\\fake\\chrome.exe', app: 'Google Chrome', active: true, minimized: false },
+    { hwnd: '1002', title: 'notes.txt - Notepad', pid: 6161, path: 'C:\\fake\\notepad.exe', app: 'Notepad', active: false, minimized: false },
+    { hwnd: '1003', title: 'Spotify Premium', pid: 5151, path: 'C:\\fake\\Spotify.exe', app: 'Spotify', active: false, minimized: true }
+  ];
   let watcher = null;
 
   function mediaState() {
@@ -46,7 +63,11 @@ function create(config) {
         clipboard: true,
         capture: true,
         upload: true,
-        apps: true
+        apps: true,
+        lol: true,
+        audioApps: true,
+        windows: true,
+        windowView: !noWindowView
       };
     },
 
@@ -136,6 +157,79 @@ function create(config) {
 
     async openUrl(url) {
       log.launched.push({ kind: 'url', ref: url });
+    },
+
+    async lolFind() {
+      return lol ? { port: 1, token: 'dev' } : null;
+    },
+
+    async lcu(conn, method, p) {
+      if (!lol) throw codedError('ECONNREFUSED');
+      if (method === 'GET' && p === PHASE_PATH) return { status: 200, body: lol.phase };
+      if (lol.phase !== 'ReadyCheck') return { status: 404, body: null };
+      if (method === 'GET' && p === RC_PATH) {
+        return { status: 200, body: { state: 'InProgress', timer: lol.timer, playerResponse: lol.response } };
+      }
+      if (method === 'POST' && (p === `${RC_PATH}/accept` || p === `${RC_PATH}/decline`)) {
+        lol.response = p.endsWith('accept') ? 'Accepted' : 'Declined';
+        log.lol.push(p.endsWith('accept') ? 'accept' : 'decline');
+        return { status: 204, body: null };
+      }
+      return { status: 404, body: null };
+    },
+
+    async audioApps() {
+      return audio.map((a) => ({ ...a }));
+    },
+
+    async listWindows() {
+      return windows.map((w) => ({ ...w }));
+    },
+
+    async windowAct(hwnd, pid, op) {
+      const i = windows.findIndex((w) => w.hwnd === hwnd && w.pid === pid);
+      if (i < 0) throw codedError('NOT_FOUND');
+      log.windows.push({ hwnd, op });
+      const w = windows[i];
+      if (op === 'close') windows.splice(i, 1);
+      if (op === 'minimize') Object.assign(w, { minimized: true, active: false });
+      if (op === 'maximize' || op === 'restore') w.minimized = false;
+      if (op === 'focus') {
+        windows.forEach((x) => (x.active = false));
+        Object.assign(w, { minimized: false, active: true });
+        windows.unshift(...windows.splice(i, 1));
+      }
+    },
+
+    async windowShot(hwnd, pid) {
+      if (delay) await sleep(delay);
+      const w = windows.find((x) => x.hwnd === hwnd && x.pid === pid);
+      if (!w) throw codedError('NOT_FOUND');
+      if (w.minimized) throw codedError('MINIMIZED');
+      log.frames += 1;
+      return Buffer.from(TINY_JPEG.split(',')[1], 'base64');
+    },
+
+    async windowTap(hwnd, pid, x, y, button) {
+      const w = windows.find((v) => v.hwnd === hwnd && v.pid === pid);
+      if (!w) throw codedError('NOT_FOUND');
+      log.taps.push({ hwnd, x, y, button });
+    },
+
+    async setAudioApp(pid, patch) {
+      if (delay) await sleep(delay);
+      const row = audio.find((a) => a.pid === pid);
+      if (!row) throw codedError('NOT_FOUND');
+      Object.assign(row, patch);
+      log.audio.push({ pid, ...patch });
+    },
+
+    setLol(phase, timer) {
+      if (phase === 'none') lol = null;
+      else if (phase) {
+        if (!lol || lol.phase !== phase) lol = { phase, timer: 0, response: 'None' };
+      }
+      if (lol && timer !== undefined) lol.timer = timer;
     },
 
     log() {

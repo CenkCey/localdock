@@ -5,6 +5,7 @@ const path = require('path');
 const { codedError } = require('../lock');
 const { createWorker } = require('./psworker');
 const { windowsCommand } = require('./commands');
+const lcu = require('../lcu');
 
 const EXEC_TIMEOUT_MS = 8000;
 const SCAN_DEPTH = 6;
@@ -78,9 +79,9 @@ async function walk(dir, depth, out) {
 
 const HELPER_EXE = path.join(__dirname, '..', '..', 'helper', 'bin', 'LocalDock.Helper.exe');
 
-function createSysWorker() {
+function createSysWorker(args = [], quiet = false) {
   if (!fs.existsSync(HELPER_EXE)) {
-    console.error('[helper] LocalDock.Helper.exe not found. Run build-helper.bat in the server folder to build it.');
+    if (!quiet) console.error('[helper] LocalDock.Helper.exe not found. Run build-helper.bat in the server folder to build it.');
     return {
       ensure: () => Promise.reject(codedError('EXEC_FAILED', 'helper missing')),
       request: () => Promise.reject(codedError('EXEC_FAILED', 'helper missing')),
@@ -88,12 +89,15 @@ function createSysWorker() {
       close() {}
     };
   }
-  return createWorker({ command: HELPER_EXE, args: [], captureStderr: true });
+  return createWorker({ command: HELPER_EXE, args, captureStderr: true });
 }
 
 function create() {
   const home = process.env.USERPROFILE || os.homedir();
   const sys = createSysWorker();
+  // Frames and taps get their own helper instance (started on first use, per-monitor DPI) so they never
+  // queue behind media/clipboard polling. shortcut: it never idles out, close it after 60 s idle if its memory matters.
+  const view = createSysWorker(['--per-monitor'], true);
   const inp = createWorker({ script: path.join(__dirname, 'ps', 'input.ps1') });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const timers = [];
@@ -115,7 +119,11 @@ function create() {
         clipboard: false,
         capture: false,
         upload: true,
-        apps: true
+        apps: true,
+        lol: false,
+        audioApps: false,
+        windows: false,
+        windowView: false
       };
       const [sysOk, inputOk] = await Promise.all([
         sys.ensure().then(() => true, () => false),
@@ -125,6 +133,10 @@ function create() {
       if (sysOk) {
         caps.clipboard = true;
         caps.capture = true;
+        caps.lol = true;
+        caps.windows = true;
+        caps.windowView = true;
+        caps.audioApps = await ask('audio_apps').then(() => true, () => false);
         caps.volume = await ask('vol_get').then(() => true, () => false);
         caps.brightness = await ask('bri_get').then((v) => typeof v === 'number', () => false);
         caps.media = await ask('media_ok').then((v) => v === true, () => false);
@@ -135,6 +147,7 @@ function create() {
     close() {
       timers.forEach(clearInterval);
       sys.close();
+      view.close();
       inp.close();
     },
 
@@ -270,6 +283,49 @@ function create() {
         return;
       }
       await ask('icon', { path: appPath, out }, 20000);
+    },
+
+    async lolFind() {
+      const r = await ask('lol_find', {}, 10000);
+      if (!r) return null;
+      const conn = lcu.parseArgs(r.cmd);
+      if (conn) return conn;
+      // CommandLine is empty when League runs elevated; the lockfile is readable anyway.
+      // shortcut: default install dir only for elevated League, read product_settings.yaml if users hit it
+      const dir = lcu.installDir(r.cmd) || 'C:\\Riot Games\\League of Legends';
+      try {
+        return lcu.parseLockfile(await fs.promises.readFile(path.join(dir, 'lockfile'), 'utf8'));
+      } catch (e) {
+        return null;
+      }
+    },
+
+    lcu: lcu.request,
+
+    async audioApps() {
+      const v = await ask('audio_apps', {}, 10000);
+      return Array.isArray(v) ? v : v && v.pid ? [v] : [];
+    },
+
+    async setAudioApp(pid, patch) {
+      await ask('audio_set', { pid, ...patch });
+    },
+
+    async listWindows() {
+      const v = await ask('win_list', {}, 10000);
+      return Array.isArray(v) ? v : v && v.hwnd ? [v] : [];
+    },
+
+    async windowAct(hwnd, pid, op) {
+      await ask('win_act', { hwnd, pid, op });
+    },
+
+    async windowShot(hwnd, pid, w) {
+      return Buffer.from(await view.request({ cmd: 'win_shot', hwnd, pid, w }, 10000), 'base64');
+    },
+
+    async windowTap(hwnd, pid, x, y, button) {
+      await view.request({ cmd: 'win_tap', hwnd, pid, x, y, button }, 10000);
     },
 
     launchApp(appPath) {

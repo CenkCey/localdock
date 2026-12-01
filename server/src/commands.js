@@ -13,10 +13,64 @@ const MAX_SEND = 10000;
 const MAX_SIGNATURE = 2 * 1024 * 1024;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const APP_RE = /^app_[0-9a-f]{6,10}$/;
+const HWND_RE = /^\d{1,20}$/;
+const WINDOW_OPS = ['focus', 'minimize', 'maximize', 'restore', 'close'];
+
+// Never BUSY: one apply per pid at a time, only the latest pending patch survives (slider drags coalesce).
+// Superseded requests answer ok. onIdle runs once when a pid's burst is done.
+function createAudioSetter(apply, onIdle) {
+  const slots = new Map();
+
+  async function drain(pid, slot) {
+    while (slot.next) {
+      const { patch, resolve } = slot.next;
+      slot.next = null;
+      try {
+        await apply(pid, patch);
+        resolve(OK);
+      } catch (e) {
+        resolve({ ok: false, error: e && e.code === 'NOT_FOUND' ? 'NOT_FOUND' : 'EXEC_FAILED' });
+      }
+    }
+    slots.delete(pid);
+    onIdle();
+  }
+
+  return (pid, patch) =>
+    new Promise((resolve) => {
+      const slot = slots.get(pid);
+      if (slot) {
+        if (slot.next) {
+          slot.next.resolve(OK);
+          patch = { ...slot.next.patch, ...patch };
+        }
+        slot.next = { patch, resolve };
+        return;
+      }
+      const fresh = { next: { patch, resolve } };
+      slots.set(pid, fresh);
+      drain(pid, fresh);
+    });
+}
 
 function createCommands(ctx) {
-  const { platform, caps, lock, executor, state, apps, layout, clipboard, capture, hub } = ctx;
+  const { platform, caps, lock, executor, state, apps, layout, clipboard, capture, hub, lol, winlist } = ctx;
   const exclusive = (task) => runExclusive(lock, task);
+
+  async function audioList() {
+    const rows = await platform.audioApps();
+    return rows
+      .map((r) => ({ pid: r.pid, name: r.name, icon: apps.exeIcon(r.path), volume: r.volume, muted: Boolean(r.muted) }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.pid - b.pid);
+  }
+
+  const setAudio = createAudioSetter(
+    (pid, patch) => platform.setAudioApp(pid, patch),
+    () =>
+      audioList()
+        .then((list) => hub.broadcast('AUDIO_APPS', { apps: list }))
+        .catch(() => {})
+  );
 
   async function setLevel(cap, payload, apply) {
     if (!caps[cap]) return NOT_SUPPORTED;
@@ -109,6 +163,62 @@ function createCommands(ctx) {
       return BAD;
     },
 
+    // No lock: LCU is not the PowerShell worker and a ready check must never answer BUSY.
+    async LOL_READY(socket, p) {
+      if (!caps.lol) return NOT_SUPPORTED;
+      if (typeof p.checkId !== 'string' || p.checkId.length > 40 || typeof p.accept !== 'boolean') return BAD;
+      return lol.respond(p.checkId, p.accept);
+    },
+
+    // A read: no lock, like STATE_GET.
+    async AUDIO_APPS_GET(socket) {
+      if (!caps.audioApps) return NOT_SUPPORTED;
+      socket.emit('AUDIO_APPS', { apps: await audioList() });
+      return OK;
+    },
+
+    async AUDIO_APP_SET(socket, p) {
+      if (!caps.audioApps) return NOT_SUPPORTED;
+      if (!Number.isInteger(p.pid) || p.pid <= 0 || p.pid > 0xffffffff) return BAD;
+      const hasVolume = p.volume !== undefined;
+      if (hasVolume === (p.muted !== undefined)) return BAD;
+      if (hasVolume && (!Number.isInteger(p.volume) || p.volume < 0 || p.volume > 100)) return BAD;
+      if (!hasVolume && typeof p.muted !== 'boolean') return BAD;
+      return setAudio(p.pid, hasVolume ? { volume: p.volume } : { muted: p.muted });
+    },
+
+    // A read: no lock, like STATE_GET.
+    async WINDOWS_GET(socket) {
+      if (!caps.windows) return NOT_SUPPORTED;
+      socket.emit('WINDOWS', { items: await winlist.refresh() });
+      return OK;
+    },
+
+    // No WINDOWS push afterwards: the client calls WINDOWS_GET again.
+    async WINDOW_ACT(socket, p) {
+      if (!caps.windows) return NOT_SUPPORTED;
+      if (typeof p.hwnd !== 'string' || !HWND_RE.test(p.hwnd) || !WINDOW_OPS.includes(p.op)) return BAD;
+      const pid = winlist.pid(p.hwnd);
+      if (pid === undefined) return NOT_FOUND;
+      return exclusive(async () => {
+        await platform.windowAct(p.hwnd, pid, p.op);
+        return OK;
+      });
+    },
+
+    async WINDOW_TAP(socket, p) {
+      if (!caps.windowView) return NOT_SUPPORTED;
+      const unit = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+      if (typeof p.hwnd !== 'string' || !HWND_RE.test(p.hwnd) || !unit(p.x) || !unit(p.y)) return BAD;
+      if (p.button !== 'left' && p.button !== 'right') return BAD;
+      const pid = await winlist.ensure(p.hwnd);
+      if (pid === undefined) return NOT_FOUND;
+      return exclusive(async () => {
+        await platform.windowTap(p.hwnd, pid, p.x, p.y, p.button);
+        return OK;
+      });
+    },
+
     async CLIPBOARD_GET(socket) {
       socket.emit('CLIPBOARD', { items: clipboard.list() });
       return OK;
@@ -163,4 +273,4 @@ function createCommands(ctx) {
   };
 }
 
-module.exports = { createCommands };
+module.exports = { createCommands, createAudioSetter };

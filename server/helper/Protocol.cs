@@ -85,6 +85,37 @@ internal sealed class Request
         return 0;
     }
 
+    public bool Has(string name)
+    {
+        return root.TryGetProperty(name, out JsonElement el) && el.ValueKind != JsonValueKind.Null;
+    }
+
+    public bool Bool(string name)
+    {
+        return root.TryGetProperty(name, out JsonElement el) && el.ValueKind == JsonValueKind.True;
+    }
+
+    public double Double(string name)
+    {
+        if (root.TryGetProperty(name, out JsonElement el))
+        {
+            if (el.ValueKind == JsonValueKind.Number) return el.GetDouble();
+            if (el.ValueKind == JsonValueKind.String && double.TryParse(el.GetString(), out double d)) return d;
+        }
+        return 0;
+    }
+
+    // Window handles travel as decimal strings (they can exceed 2^31).
+    public long Long(string name)
+    {
+        if (root.TryGetProperty(name, out JsonElement el))
+        {
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out long n)) return n;
+            if (el.ValueKind == JsonValueKind.String && long.TryParse(el.GetString(), out long s)) return s;
+        }
+        return 0;
+    }
+
     public List<string> StrList(string name)
     {
         var list = new List<string>();

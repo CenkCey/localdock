@@ -33,6 +33,12 @@ internal static class JpegTools
         return stream.ToArray();
     }
 
+    public static string Scaled(Image image, int maxWidth, int quality)
+    {
+        double scale = Math.Min(1.0, (double)maxWidth / image.Width);
+        return Convert.ToBase64String(Encode(image, Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale)), quality));
+    }
+
     public static string? Thumb(Image image, int maxSide)
     {
         double scale = Math.Min(1.0, (double)maxSide / Math.Max(image.Width, image.Height));

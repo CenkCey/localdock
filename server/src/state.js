@@ -1,6 +1,11 @@
+const { lolKey } = require('./lol');
+
 const POLL_MS = 2000;
 
-function createState({ platform, hub, caps }) {
+// secondsLeft alone must not cause a push, so compare lol by its key only.
+const signature = (s) => JSON.stringify(s && { ...s, lol: lolKey(s.lol) });
+
+function createState({ platform, hub, caps, lol }) {
   let current = null;
   let timer = null;
   let chain = Promise.resolve();
@@ -15,14 +20,15 @@ function createState({ platform, hub, caps }) {
       volume: volume ? volume.volume : null,
       muted: volume ? Boolean(volume.muted) : false,
       brightness: typeof brightness === 'number' ? brightness : null,
-      media: media || null
+      media: media || null,
+      lol: lol.get()
     };
   }
 
   function refresh(exceptId) {
     const job = chain.then(async () => {
       const next = await read();
-      const changed = JSON.stringify(next) !== JSON.stringify(current);
+      const changed = signature(next) !== signature(current);
       current = next;
       if (changed) hub.broadcast('STATE', next, exceptId);
       return next;
@@ -33,6 +39,11 @@ function createState({ platform, hub, caps }) {
 
   return {
     refresh,
+    patch() {
+      if (!current) return;
+      current = { ...current, lol: lol.get() };
+      hub.broadcast('STATE', current);
+    },
     async pushTo(socket) {
       const next = await refresh(socket.id);
       socket.emit('STATE', next);

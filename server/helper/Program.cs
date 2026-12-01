@@ -5,11 +5,13 @@ namespace LocalDock.Helper;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         try
         {
-            Native.SetProcessDPIAware();
+            // --per-monitor: the window-view instance captures and clicks in physical pixels on every monitor.
+            if (args.Contains("--per-monitor")) Native.SetPerMonitorDpiAware();
+            else Native.SetProcessDPIAware();
             var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             stdout.NewLine = "\n";
             stdout.AutoFlush = true;

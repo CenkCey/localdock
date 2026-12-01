@@ -97,7 +97,7 @@ function createWorker({ script, command, args = [], captureStderr = false, start
       current = null;
       clearTimeout(item.timer);
       if (msg.ok) item.resolve(msg.data === undefined ? null : msg.data);
-      else item.reject(codedError('EXEC_FAILED', String(msg.error || 'failed')));
+      else item.reject(codedError(['NOT_FOUND', 'MINIMIZED'].includes(msg.error) ? msg.error : 'EXEC_FAILED', String(msg.error || 'failed')));
       pump();
     });
     return ready;

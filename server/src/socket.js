@@ -9,7 +9,7 @@ function isPlain(v) {
 }
 
 function attachSockets(io, ctx, commands) {
-  const { auth, hub, state, input, caps } = ctx;
+  const { auth, hub, state, input, caps, lol } = ctx;
 
   io.on('connection', (socket) => {
     const ip = socket.handshake.address;
@@ -41,6 +41,7 @@ function attachSockets(io, ctx, commands) {
       if (withToken) result.token = auth.issueToken();
       socket.emit('AUTH_RESULT', result);
       state.sync(hub.size());
+      lol.sync();
       console.log(`[auth] ${ip} connected`);
       state.pushTo(socket).catch(() => {});
     }
@@ -56,6 +57,7 @@ function attachSockets(io, ctx, commands) {
       hub.remove(socket);
       input.forget(socket);
       state.sync(hub.size());
+      lol.sync();
     });
 
     pinReq();
@@ -119,6 +121,10 @@ function attachSockets(io, ctx, commands) {
         socket.emit('EXEC_RESULT', { ...result, id });
       });
     }
+
+    socket.on('VISIBILITY', (payload) => {
+      if (authed && isPlain(payload) && typeof payload.visible === 'boolean') hub.setVisible(socket, payload.visible);
+    });
 
     socket.on('INPUT', (payload) => {
       if (authed) input.handle(socket, payload);

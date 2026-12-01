@@ -55,6 +55,23 @@ internal sealed class CommandHandler
             case "icon_plated":
                 UwpOps.SavePlated(req.Str("src"), req.Str("out"), req.Str("bg"));
                 return true;
+            case "lol_find":
+                return LolOps.Find();
+            case "audio_apps":
+                return AudioSessions.Apps();
+            case "audio_set":
+                AudioSessions.Set((uint)req.Int("pid"), req.Has("volume") ? Math.Clamp(req.Int("volume"), 0, 100) : -1, req.Has("muted") ? (req.Bool("muted") ? 1 : 0) : -1);
+                return true;
+            case "win_list":
+                return WindowOps.List();
+            case "win_act":
+                WindowOps.Act((IntPtr)req.Long("hwnd"), (uint)req.Int("pid"), req.Str("op"));
+                return true;
+            case "win_shot":
+                return WindowOps.Shot((IntPtr)req.Long("hwnd"), (uint)req.Int("pid"), Math.Clamp(req.Int("w"), 160, 1920));
+            case "win_tap":
+                WindowOps.Tap((IntPtr)req.Long("hwnd"), (uint)req.Int("pid"), req.Double("x"), req.Double("y"), req.Str("button") == "right");
+                return true;
             default:
                 throw new InvalidOperationException("unknown command");
         }

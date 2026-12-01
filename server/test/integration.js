@@ -116,7 +116,8 @@ async function testAuth(ctx) {
   assert.match(good.httpKey, /^[0-9a-f]{32}$/);
   assert.deepStrictEqual(good.actions, ACTION_NAMES);
   assert.deepStrictEqual(good.caps, {
-    volume: true, brightness: true, media: true, input: true, clipboard: true, capture: true, upload: true, apps: true
+    volume: true, brightness: true, media: true, input: true, clipboard: true, capture: true, upload: true, apps: true,
+    lol: true, audioApps: true, windows: true, windowView: true
   });
   assert.strictEqual(typeof good.name, 'string');
   ctx.token = good.token;
@@ -129,6 +130,7 @@ async function testAuth(ctx) {
   assert.strictEqual(state.media.status, 'playing');
   assert.strictEqual(state.media.title, 'Golden Hour Drive');
   assert.ok(state.media.thumb.startsWith('data:image/jpeg;base64,'));
+  assert.strictEqual(state.lol, null);
 
   const trusted = fs.readFileSync(path.join(ctx.dataDir, 'trusted.json'), 'utf8');
   assert.ok(!trusted.includes(good.token));
@@ -609,6 +611,169 @@ async function testUpload(ctx) {
   assert.ok(!fs.existsSync(path.join(dir, 'huge.bin')));
 }
 
+async function testVisibility(ctx) {
+  const { a, b } = ctx;
+  const visible = async () => (await (await get('/dev/visible', ctx.key)).json()).visible;
+  assert.strictEqual(await visible(), true);
+  a.socket.emit('VISIBILITY', { visible: 'no' });
+  a.socket.emit('VISIBILITY', { visible: false });
+  b.socket.emit('VISIBILITY', { visible: false });
+  await waitFor(async () => (await visible()) === false);
+
+  const c = connect(URL);
+  c.socket.emit('AUTH', { token: ctx.token });
+  c.socket.emit('VISIBILITY', { visible: false });
+  assert.strictEqual((await c.take('AUTH_RESULT')).ok, true);
+  await sleep(100);
+  assert.strictEqual(await visible(), false);
+  c.socket.emit('VISIBILITY', { visible: true });
+  await waitFor(visible);
+  c.close();
+  await waitFor(async () => (await visible()) === false);
+  a.socket.emit('VISIBILITY', { visible: true });
+  b.socket.emit('VISIBILITY', { visible: true });
+  await waitFor(visible);
+}
+
+async function testLol(ctx) {
+  const { a, b } = ctx;
+  const lol = (q) => fetch(`${URL}/dev/lol?k=${ctx.key}&${q}`, { method: 'POST' });
+  assert.strictEqual((await a.cmd('LOL_READY', { checkId: 'rc_1', accept: true })).error, 'NOT_FOUND');
+  assert.strictEqual((await a.cmd('LOL_READY', { checkId: 'rc_1', accept: 'yes' })).error, 'BAD_PARAMS');
+  assert.strictEqual((await a.cmd('LOL_READY', { accept: true })).error, 'BAD_PARAMS');
+
+  a.drain('STATE');
+  b.drain('STATE');
+  await lol('phase=Lobby');
+  assert.deepStrictEqual((await a.take('STATE', (s) => s.lol)).lol, { phase: 'Lobby', readyCheck: null });
+  await lol('phase=ReadyCheck&timer=2');
+  const st = await a.take('STATE', (s) => s.lol && s.lol.readyCheck);
+  const rc = st.lol.readyCheck;
+  assert.match(rc.id, /^rc_\d+$/);
+  assert.deepStrictEqual([rc.secondsLeft, rc.response], [10, 'None']);
+  await b.take('STATE', (s) => s.lol && s.lol.readyCheck);
+
+  a.drain('STATE');
+  await lol('timer=5');
+  await a.none('STATE', 2600);
+
+  assert.strictEqual((await a.cmd('LOL_READY', { checkId: 'rc_0', accept: true })).error, 'NOT_FOUND');
+  assert.strictEqual((await a.cmd('LOL_READY', { checkId: rc.id, accept: true })).ok, true);
+  const answered = await b.take('STATE', (s) => s.lol && s.lol.readyCheck && s.lol.readyCheck.response === 'Accepted');
+  assert.strictEqual(answered.lol.readyCheck.id, rc.id);
+  assert.strictEqual(answered.lol.readyCheck.secondsLeft, 7);
+  assert.deepStrictEqual((await devLog(ctx.key)).lol, ['accept']);
+
+  await lol('phase=none');
+  await a.take('STATE', (s) => s.lol === null);
+}
+
+async function testAudioApps(ctx) {
+  const { a, b } = ctx;
+  assert.strictEqual((await a.cmd('AUDIO_APPS_GET')).ok, true);
+  const list = (await a.take('AUDIO_APPS')).apps;
+  assert.deepStrictEqual(list.map((x) => x.name), ['Google Chrome', 'Spotify']);
+  assert.deepStrictEqual(Object.keys(list[0]).sort(), ['icon', 'muted', 'name', 'pid', 'volume']);
+  assert.match(list[0].icon, /^exe_[0-9a-f]{8}$/);
+  const icon = await get(`/icons/${list[0].icon}.png`, ctx.key);
+  assert.strictEqual(icon.status, 200);
+  assert.ok(Buffer.from(await icon.arrayBuffer()).subarray(0, 4).equals(PNG_MAGIC));
+  assert.strictEqual((await get('/icons/exe_00000000.png', ctx.key)).status, 404);
+
+  a.drain('AUDIO_APPS');
+  b.drain('AUDIO_APPS');
+  assert.strictEqual((await a.cmd('AUDIO_APP_SET', { pid: 4242, muted: true })).ok, true);
+  for (const c of [a, b]) {
+    const pushed = await c.take('AUDIO_APPS', (m) => m.apps.find((x) => x.pid === 4242).muted === true);
+    assert.strictEqual(pushed.apps.length, 2);
+  }
+
+  for (const bad of [{ pid: '4242', volume: 5 }, { pid: 4242 }, { pid: 4242, volume: 5, muted: true }, { pid: 4242, volume: 101 }, { pid: 4242, muted: 1 }, { pid: -1, volume: 5 }]) {
+    assert.strictEqual((await a.cmd('AUDIO_APP_SET', bad)).error, 'BAD_PARAMS', JSON.stringify(bad));
+  }
+  assert.strictEqual((await a.cmd('AUDIO_APP_SET', { pid: 999, volume: 5 })).error, 'NOT_FOUND');
+
+  const before = (await devLog(ctx.key)).audio.length;
+  const held = a.cmd('EXEC_CMD', { action: 'OPEN_CALC' });
+  const burst = await Promise.all([10, 20, 30, 40, 50].map((volume) => a.cmd('AUDIO_APP_SET', { pid: 5151, volume })));
+  assert.deepStrictEqual(burst.map((r) => r.ok), [true, true, true, true, true]);
+  assert.strictEqual((await held).ok, true);
+  const applied = (await devLog(ctx.key)).audio.slice(before);
+  assert.ok(applied.length <= 2, JSON.stringify(applied));
+  assert.deepStrictEqual(applied[applied.length - 1], { pid: 5151, volume: 50 });
+}
+
+async function testWindows(ctx) {
+  const { a, b } = ctx;
+  const list = async (c = a) => {
+    assert.strictEqual((await c.cmd('WINDOWS_GET')).ok, true);
+    return (await c.take('WINDOWS')).items;
+  };
+  assert.strictEqual((await a.cmd('WINDOW_ACT', { hwnd: '1002', op: 'focus' })).error, 'NOT_FOUND');
+  const first = await list();
+  assert.deepStrictEqual(first.map((w) => w.hwnd), ['1001', '1002', '1003']);
+  assert.deepStrictEqual(Object.keys(first[0]).sort(), ['active', 'app', 'hwnd', 'icon', 'minimized', 'title']);
+  assert.deepStrictEqual([first[0].app, first[0].active, first[2].minimized], ['Google Chrome', true, true]);
+  assert.match(first[0].icon, /^exe_[0-9a-f]{8}$/);
+
+  b.drain('WINDOWS');
+  assert.strictEqual((await a.cmd('WINDOW_ACT', { hwnd: '1002', op: 'focus' })).ok, true);
+  await a.none('WINDOWS', 200);
+  await b.none('WINDOWS', 10);
+  const focused = await list();
+  assert.deepStrictEqual(focused.map((w) => [w.hwnd, w.active]), [['1002', true], ['1001', false], ['1003', false]]);
+
+  assert.strictEqual((await a.cmd('WINDOW_ACT', { hwnd: '1003', op: 'close' })).ok, true);
+  assert.deepStrictEqual((await list()).map((w) => w.hwnd), ['1002', '1001']);
+  assert.strictEqual((await a.cmd('WINDOW_ACT', { hwnd: '1003', op: 'focus' })).error, 'NOT_FOUND');
+  assert.strictEqual((await a.cmd('WINDOW_ACT', { hwnd: '999', op: 'focus' })).error, 'NOT_FOUND');
+  for (const bad of [{ hwnd: 1002, op: 'focus' }, { hwnd: '1002', op: 'kill' }, { hwnd: '10x2', op: 'close' }, { hwnd: '1002' }]) {
+    assert.strictEqual((await a.cmd('WINDOW_ACT', bad)).error, 'BAD_PARAMS', JSON.stringify(bad));
+  }
+  assert.deepStrictEqual((await devLog(ctx.key)).windows, [{ hwnd: '1002', op: 'focus' }, { hwnd: '1003', op: 'close' }]);
+}
+
+async function testWindowView(ctx) {
+  const { a } = ctx;
+  const frame = (hwnd, key = ctx.key, w = '') => get(`/window/${hwnd}.jpg${w}`, key);
+  const ok = await frame('1001');
+  assert.strictEqual(ok.status, 200);
+  assert.strictEqual(ok.headers.get('content-type'), 'image/jpeg');
+  assert.strictEqual(ok.headers.get('cache-control'), 'no-store');
+  assert.deepStrictEqual([...Buffer.from(await ok.arrayBuffer()).subarray(0, 2)], [0xff, 0xd8]);
+  assert.strictEqual((await fetch(`${URL}/window/1001.jpg`)).status, 401);
+  assert.strictEqual((await frame('abc')).status, 404);
+  assert.strictEqual((await frame('9')).status, 404);
+
+  const before = (await devLog(ctx.key)).frames;
+  const joined = await Promise.all([1, 2, 3].map(() => frame('1002', ctx.key, '?w=640')));
+  assert.deepStrictEqual(joined.map((r) => r.status), [200, 200, 200]);
+  assert.strictEqual((await devLog(ctx.key)).frames, before + 1);
+
+  const [cmd, ...frames] = await Promise.all([
+    a.cmd('EXEC_CMD', { action: 'OPEN_CALC' }),
+    frame('1001', ctx.key, '?w=300'),
+    frame('1002', ctx.key, '?w=400'),
+    frame('1001', ctx.key, '?w=500')
+  ]);
+  assert.strictEqual(cmd.ok, true);
+  assert.deepStrictEqual(frames.map((r) => r.status), [200, 200, 200]);
+
+  assert.strictEqual((await a.cmd('WINDOW_ACT', { hwnd: '1001', op: 'minimize' })).ok, true);
+  assert.strictEqual((await frame('1001')).status, 409);
+
+  assert.strictEqual((await a.cmd('WINDOW_TAP', { hwnd: '1002', x: 0.5, y: 0.25, button: 'left' })).ok, true);
+  assert.strictEqual((await a.cmd('WINDOW_TAP', { hwnd: '1002', x: 1, y: 0, button: 'right' })).ok, true);
+  assert.deepStrictEqual((await devLog(ctx.key)).taps, [
+    { hwnd: '1002', x: 0.5, y: 0.25, button: 'left' },
+    { hwnd: '1002', x: 1, y: 0, button: 'right' }
+  ]);
+  for (const bad of [{ hwnd: '1002', x: 1.5, y: 0, button: 'left' }, { hwnd: '1002', x: 0, y: 0, button: 'middle' }, { hwnd: 1002, x: 0, y: 0, button: 'left' }, { hwnd: '1002', x: '0', y: 0, button: 'left' }]) {
+    assert.strictEqual((await a.cmd('WINDOW_TAP', bad)).error, 'BAD_PARAMS', JSON.stringify(bad));
+  }
+  assert.strictEqual((await a.cmd('WINDOW_TAP', { hwnd: '999', x: 0, y: 0, button: 'left' })).error, 'NOT_FOUND');
+}
+
 async function testRestart(ctx) {
   const key = ctx.key;
   assert.ok(key);
@@ -620,7 +785,7 @@ async function testRestart(ctx) {
     port: PORT,
     pin: PIN2,
     dataDir: ctx.dataDir,
-    env: { LOCALDOCK_DEV_NO_BRIGHTNESS: '1', LOCALDOCK_AUTH_TIMEOUT_MS: '700' }
+    env: { LOCALDOCK_DEV_NO_BRIGHTNESS: '1', LOCALDOCK_DEV_NO_WINDOWVIEW: '1', LOCALDOCK_AUTH_TIMEOUT_MS: '700' }
   });
   ctx.server = server;
   assert.ok(server.banner.includes(PIN2));
@@ -643,6 +808,9 @@ async function testRestart(ctx) {
   assert.strictEqual(res.token, undefined);
   assert.strictEqual(res.caps.brightness, false);
   assert.strictEqual(res.caps.volume, true);
+  assert.strictEqual(res.caps.windowView, false);
+  assert.strictEqual((await c.cmd('WINDOW_TAP', { hwnd: '1001', x: 0, y: 0, button: 'left' })).error, 'NOT_SUPPORTED');
+  assert.strictEqual((await fetch(`${URL}/window/1001.jpg?k=${res.httpKey}`)).status, 404);
   const state = await c.take('STATE');
   assert.strictEqual(state.brightness, null);
   assert.strictEqual((await c.cmd('SET_BRIGHTNESS', { value: 10 })).error, 'NOT_SUPPORTED');
@@ -712,6 +880,11 @@ async function run() {
     await testClipboard(ctx);
     await testCapture(ctx);
     await testUpload(ctx);
+    await testVisibility(ctx);
+    await testLol(ctx);
+    await testAudioApps(ctx);
+    await testWindows(ctx);
+    await testWindowView(ctx);
     await testRestart(ctx);
     await testIpLockout();
     console.log('integration tests passed');

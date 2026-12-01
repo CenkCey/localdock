@@ -11,6 +11,7 @@ function createApps({ platform, store }) {
   let sorted = [];
   let scanning = null;
   const iconJobs = new Map();
+  const exes = new Map();
 
   function build(found) {
     const names = new Set();
@@ -51,7 +52,7 @@ function createApps({ platform, store }) {
   const initial = rescan();
 
   async function iconFile(id) {
-    const app = byId.get(id);
+    const app = byId.get(id) || exes.get(id);
     if (!app) return null;
     const file = path.join(store.iconsDir, `${id}.png`);
     if (fs.existsSync(file)) return file;
@@ -105,8 +106,17 @@ function createApps({ platform, store }) {
     return iconJobs.get(key);
   }
 
+  // Exe paths come from the PC's own process list, never from the phone.
+  function exeIcon(exePath) {
+    if (typeof exePath !== 'string' || exePath === '') return null;
+    const id = `exe_${sha1(exePath.toLowerCase()).slice(0, 8)}`;
+    exes.set(id, { id, path: exePath });
+    return id;
+  }
+
   return {
     actionIconFile,
+    exeIcon,
     ready: () => initial,
     rescan,
     has: (id) => byId.has(id),
