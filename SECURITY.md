@@ -10,7 +10,9 @@ LocalDock lets a paired phone control a PC: launch programs, type, move the mous
 - **Revocation.** *Revoke all* in the tray panel removes every trusted device and disconnects them.
 - **Panel is local.** The panel at `/panel` answers only to loopback requests with a localhost `Host` and `Origin`, and state changing calls require a custom header, so other devices and web pages cannot read the PIN or revoke devices.
 - **File access.** Downloads for the phone need a per connection key. Uploads land in `Downloads\LocalDock`.
-- **No telemetry.** Nothing leaves your network.
+- **Window view and mixer.** A paired phone can see and click inside any window and change per-app volume, the same trust level as the touchpad.
+- **Telegram is optional.** Only if you set up the ready-check bot, a "match found" message goes through Telegram's servers. The bot token is stored in plain text in `%APPDATA%\LocalDock\telegram.json`, so keep that file private. Buttons work only for the chat that paired with `/start <PIN>`, and an old message cannot answer a later match.
+- **No telemetry.** Apart from the optional Telegram messages, nothing leaves your network.
 
 ## Known limits
 

@@ -11,7 +11,9 @@ if not exist node_modules (
   echo Installing dependencies...
   powershell -NoProfile -Command "npm install --omit=dev 2>&1 | Tee-Object -FilePath install.log"
 )
-if not exist "helper\bin\LocalDock.Helper.exe" call "%~dp0build-helper.bat"
+rem The helper is compiled: rebuild it when it is missing or a source file is newer (for example after git pull).
+powershell -NoProfile -Command "$e='helper\bin\LocalDock.Helper.exe'; if (-not (Test-Path $e)) { exit 1 }; $t=(Get-Item $e).LastWriteTimeUtc; if (Get-ChildItem helper -File | Where-Object { ($_.Extension -eq '.cs' -or $_.Extension -eq '.csproj') -and $_.LastWriteTimeUtc -gt $t }) { exit 1 }"
+if errorlevel 1 call "%~dp0build-helper.bat"
 powershell -NoProfile -Command "node src/index.js 2>&1 | Tee-Object -FilePath server.log"
 echo.
 echo Server stopped. See server.log

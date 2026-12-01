@@ -32,3 +32,6 @@ desktop/build.log
 server/server-desktop.log
 
 server/data/
+
+# Xcode resolves Swift packages here
+client/ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/

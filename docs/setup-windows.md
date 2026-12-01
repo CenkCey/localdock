@@ -28,6 +28,10 @@ server\stop-server.bat
 
 The console prints the address and PIN.
 
+## Updating
+
+`git pull`, then start the tray app or `server\start-server.bat` as usual. The helper is rebuilt automatically when its sources are newer than `LocalDock.Helper.exe`; if you want to do it by hand run `server\build-helper.bat` and restart the server.
+
 ## Firewall
 
 On first start Windows asks whether Node.js may accept connections. Allow **private networks**. If you missed the prompt, add an inbound rule for TCP port 3000 on the Private profile.

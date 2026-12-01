@@ -10,6 +10,17 @@ sealed class ServerHost
     readonly string dir;
     readonly object logLock = new();
     Process? proc;
+
+    // The helper is compiled: rebuild it when it is missing or any of its sources are newer, for example after a git pull.
+    bool HelperOutdated()
+    {
+        var helper = Path.Combine(dir, "helper");
+        var exe = Path.Combine(helper, "bin", "LocalDock.Helper.exe");
+        if (!File.Exists(exe)) return true;
+        var built = File.GetLastWriteTimeUtc(exe);
+        return Directory.EnumerateFiles(helper, "*.cs").Append(Path.Combine(helper, "LocalDock.Helper.csproj"))
+            .Any(f => File.GetLastWriteTimeUtc(f) > built);
+    }
     StreamWriter? log;
 
     public ServerHost(string dir)
@@ -58,7 +69,7 @@ sealed class ServerHost
                 return Loc.S("npm install failed.", "npm install başarısız oldu.");
         }
 
-        if (!File.Exists(Path.Combine(dir, "helper", "bin", "LocalDock.Helper.exe")))
+        if (HelperOutdated())
         {
             status?.Invoke(Loc.S("Building the helper", "Yardımcı derleniyor"));
             if (!await Task.Run(() => Run("cmd", "/c build-helper.bat", 300000)))

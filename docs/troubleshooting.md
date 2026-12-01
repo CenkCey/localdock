@@ -29,3 +29,6 @@ The server finds League by its process. If League runs as administrator, start t
 
 **Window view is black or a window cannot be focused**
 Exclusive fullscreen games and some protected video cannot be captured. Windows running as administrator ignore focus and clicks from a normal server.
+
+**A feature from an update does nothing or the phone shows a timeout**
+The helper is a compiled program. After `git pull`, the server and tray app rebuild it when its sources are newer; if that failed, an old helper keeps running and ignores new commands (mixer, windows, window view, scroll). Run `server\build-helper.bat` (or `desktop\build-desktop.bat`), read `server\helper\build.log` if it fails, and restart the server.
